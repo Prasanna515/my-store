@@ -1,29 +1,67 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { getSupabase, rupees } from '../../lib/supabase.js';
+import { BRAND } from '../../lib/brand.js';
+import ProductGrid from '../../components/ProductGrid.astro';
+import { siteUrl, productLd, breadcrumbLd, snippet } from '../../lib/seo.js';
 
 const { slug } = Astro.params;
 let p = null;
 let debugError = null;
+let category = null, parentCat = null, shipping = null, related = [];
+const base = siteUrl(Astro.url);
 try {
   const supabase = getSupabase();
   const { data, error } = await supabase.from('products').select('*').eq('slug', slug).maybeSingle();
   if (error) throw error;
   p = data;
+  if (p) {
+    const [catRes, setRes] = await Promise.all([
+      supabase.from('categories').select('id,name,slug,parent_id'),
+      supabase.from('settings').select('flat_shipping').limit(1).maybeSingle(),
+    ]);
+    const cats = catRes.data ?? [];
+    category = cats.find((c) => c.id === p.category_id) || null;
+    parentCat = category?.parent_id ? cats.find((c) => c.id === category.parent_id) : null;
+    shipping = setRes.data?.flat_shipping ?? null;
+    if (p.category_id) {
+      const { data: rel } = await supabase
+        .from('products')
+        .select('id,slug,name,sku,mrp,selling_price,stock,image_url')
+        .eq('category_id', p.category_id)
+        .eq('active', true)
+        .neq('id', p.id)
+        .gt('stock', 0)
+        .limit(8);
+      related = rel ?? [];
+    }
+  }
 } catch (e) {
   debugError = (e && (e.message || e.toString())) + (e && e.stack ? '\n' + e.stack : '');
 }
+if (!p && !debugError) Astro.response.status = 404;
 const off = p && p.mrp > p.selling_price ? Math.round((1 - p.selling_price / p.mrp) * 100) : 0;
+const pageTitle = p ? `${p.name} – Buy Online in India at ${rupees(p.selling_price)} | ${BRAND.name}` : `Product not found | ${BRAND.name}`;
+const metaDesc = p
+  ? snippet(`Buy ${p.name} (SKU ${p.sku}) online at ${rupees(p.selling_price)}${off > 0 ? ` (${off}% off)` : ''}. ${p.short_description || ''} ${p.stock > 0 ? 'In stock, dispatched in 24 hours.' : ''} GST invoice, COD across India.`, 160)
+  : BRAND.description;
+const crumbs = [{ name: 'Home', path: '/' }];
+if (parentCat) crumbs.push({ name: parentCat.name, path: `/category/${parentCat.slug}` });
+if (category) crumbs.push({ name: category.name, path: `/category/${category.slug}` });
+if (p) crumbs.push({ name: p.name, path: `/product/${p.slug}` });
+const ld = p ? [productLd(base, p, { shippingRupees: shipping, categoryName: category?.name }), breadcrumbLd(base, crumbs)] : [];
 ---
-<Layout title={p ? `${p.name} | ROBO9` : 'Product | ROBO9'}>
+<Layout title={pageTitle} description={metaDesc} image={p?.image_url} ogType={p ? 'product' : 'website'} noindex={!p} jsonLd={ld}>
   {debugError && (
-    <pre style="background:#fee2e2;color:#7f1d1d;padding:14px;border-radius:8px;white-space:pre-wrap;font-size:13px;margin-bottom:16px;">DEBUG ERROR — copy this whole box and send it to Claude:{"\n"}{debugError}</pre>
+    <p style="background:#fee2e2;color:#7f1d1d;padding:14px;border-radius:8px;margin-bottom:16px;">Sorry — we could not load the products right now. Please refresh the page in a moment.</p>
   )}
-  <p><a href="/">← All products</a></p>
+  <nav aria-label="Breadcrumb" style="font-size:13px;color:var(--muted);margin:2px 0 12px">
+    {crumbs.map((c, i) => (i < crumbs.length - 1 ? <><a href={c.path} style="color:var(--brand)">{c.name}</a> › </> : <span>{c.name}</span>))}
+  </nav>
   {!p && !debugError && <p>Product not found.</p>}
   {p && (
   <div class="detail">
-    <div class="img">{p.image_url && <img src={p.image_url} alt={p.name} />}</div>
+    <div class="img">{p.image_url && <img src={p.image_url} alt={p.name} fetchpriority="high" />}</div>
     <div>
       <h1 style="margin-top:0">{p.name}</h1>
       <p style="color:var(--muted)">SKU: {p.sku}{p.brand && ` · Brand: ${p.brand}`}</p>
@@ -46,6 +84,13 @@ const off = p && p.mrp > p.selling_price ? Math.round((1 - p.selling_price / p.m
       )}
     </div>
   </div>
+  )}
+  {related.length > 0 && (
+    <section>
+      <h2 style="margin:28px 0 12px;font-size:20px">More {category ? category.name.toLowerCase() : 'parts'}
+        {category && <a href={`/category/${category.slug}`} style="font-size:14px;color:var(--brand);margin-left:10px">View all →</a>}</h2>
+      <ProductGrid products={related} />
+    </section>
   )}
   <script>
     import { addToCart } from '../../lib/cart-client.js';

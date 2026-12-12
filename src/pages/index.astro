@@ -1,12 +1,16 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { getSupabase, rupees } from '../lib/supabase.js';
+import ProductGrid from '../components/ProductGrid.astro';
+import { getSupabase } from '../lib/supabase.js';
+import { BRAND } from '../lib/brand.js';
+import { siteUrl, organizationLd, websiteLd } from '../lib/seo.js';
 
 const q = (Astro.url.searchParams.get('q') ?? '').replace(/[,()%*]/g, ' ').trim();
 const catId = Number(Astro.url.searchParams.get('cat')) || null;
 
 let cats = [], parents = [], current = null, products = [];
 let debugError = null;
+const base = siteUrl(Astro.url);
 
 try {
   const supabase = getSupabase();
@@ -15,6 +19,8 @@ try {
   cats = catData ?? [];
   parents = cats.filter((c) => !c.parent_id);
   current = cats.find((c) => c.id === catId);
+  // Old ?cat=ID links now live at /category/<slug> — send people and Google there permanently.
+  if (current && !q) return Astro.redirect(`/category/${current.slug}`, 301);
   const ids = current ? [current.id, ...cats.filter((c) => c.parent_id === current.id).map((c) => c.id)] : null;
 
   let query = supabase.from('products').select('id,slug,name,sku,mrp,selling_price,stock,image_url').order('name').limit(60);
@@ -27,9 +33,14 @@ try {
   debugError = (e && (e.message || e.toString())) + (e && e.stack ? '\n' + e.stack : '');
 }
 ---
-<Layout title={current ? `${current.name} | ROBO9` : 'ROBO9'}>
+<Layout
+  title={q ? `Search results for “${q}” | ${BRAND.name}` : current ? `${current.name} | ${BRAND.name}` : `${BRAND.name} – Buy Sensors, UNO & ESP32 Boards, Motor Drivers & Robotics Parts Online in India`}
+  canonicalPath="/"
+  noindex={Boolean(q || current)}
+  jsonLd={!q && !current ? [organizationLd(base), websiteLd(base)] : []}
+>
   {debugError && (
-    <pre style="background:#fee2e2;color:#7f1d1d;padding:14px;border-radius:8px;white-space:pre-wrap;font-size:13px;margin-bottom:16px;">DEBUG ERROR — copy this whole box and send it to Claude:{"\n"}{debugError}</pre>
+    <p style="background:#fee2e2;color:#7f1d1d;padding:14px;border-radius:8px;margin-bottom:16px;">Sorry — we could not load the products right now. Please refresh the page in a moment.</p>
   )}
   {!current && !q && (
     <div class="hero-carousel" id="hero-carousel">
@@ -81,42 +92,21 @@ try {
     </div>
   )}
   {!current && !q && (
-    <div class="cat-tile-grid" id="cat-tile-grid"></div>
+    <>
+      <h1 class="home-h1">Sensors, modules, dev boards &amp; robotics parts — online in India</h1>
+      <div class="cat-tile-grid" id="cat-tile-grid"></div>
+    </>
   )}
   <div class="chips">
     <a class={`chip ${!current ? 'on' : ''}`} href="/">All</a>
-    {parents.map((c) => <a class={`chip ${current?.id === c.id ? 'on' : ''}`} href={`/?cat=${c.id}`}>{c.name}</a>)}
+    {parents.map((c) => <a class={`chip ${current?.id === c.id ? 'on' : ''}`} href={`/category/${c.slug}`}>{c.name}</a>)}
   </div>
   {q && <p>Results for <b>{q}</b>: {products.length} found</p>}
-  {products.length === 0 ? <p>No products found.</p> : (
-    <div class="grid">
-      {products.map((p) => (
-        <div class="card" data-product-id={p.id}>
-          <button type="button" class="wishlist-heart" data-product-id={p.id} aria-label="Add to wishlist">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 21s-7.5-4.6-10-9.3C.5 8 2 4 6 4c2.3 0 3.8 1.3 4.5 2.3C11.2 5.3 12.7 4 15 4c4 0 5.5 4 4 7.7C19.5 16.4 12 21 12 21z"/></svg>
-          </button>
-          <a class="card-link" href={`/product/${p.slug}`}>
-            <div class="img">{p.image_url && <img src={p.image_url} alt={p.name} loading="lazy" />}</div>
-            <div class="name">{p.name}</div>
-            <div><span class="price">{rupees(p.selling_price)}</span>{p.mrp > p.selling_price && <span class="mrp">{rupees(p.mrp)}</span>}</div>
-            {p.stock <= 0 && <div class="out">Out of stock</div>}
-          </a>
-          {p.stock > 0 && (
-            <div
-              class="card-cart-row"
-              data-product={JSON.stringify({ product_id: p.id, sku: p.sku, name: p.name, price: p.selling_price, image_url: p.image_url })}
-            >
-              <input type="number" inputmode="numeric" pattern="[0-9]*" class="card-qty" value="1" min="1" max={p.stock} />
-              <button type="button" class="card-add-btn">Add</button>
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
-  )}
+  <ProductGrid products={products} />
 </Layout>
 
 <style>
+  .home-h1 { font-size:20px; margin:4px 0 14px; }
   .hero-carousel { position:relative; border-radius:12px; overflow:hidden; margin-bottom:20px; }
   .hero-track { display:flex; transition:transform 0.5s ease; }
   .hero-slide {
@@ -171,8 +161,6 @@ try {
 </script>
 
 <script>
-  import { addToCart } from '../lib/cart-client.js';
-  import { getBrowserSupabase } from '../lib/supabase-browser.js';
 
   // ---------- Shop by Category tiles ----------
   const TILE_STYLES = {
@@ -216,7 +204,7 @@ try {
       grid.innerHTML = parents
         .map((c) => {
           const style = TILE_STYLES[c.name] || DEFAULT_TILE;
-          return `<a class="cat-tile" href="/?cat=${c.id}" style="background:${style.bg}">
+          return `<a class="cat-tile" href="/category/${c.slug}" style="background:${style.bg}">
             <svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="3" stroke-opacity="0.9">${style.icon}</svg>
             <span>${c.name}</span>
           </a>`;
@@ -228,76 +216,4 @@ try {
   }
   loadCategoryTiles();
 
-  // ---------- Wishlist hearts on product cards ----------
-  async function initWishlistHearts() {
-    const hearts = document.querySelectorAll('.wishlist-heart');
-    if (hearts.length === 0) return;
-
-    let supabase, session;
-    try {
-      supabase = await getBrowserSupabase();
-      const { data } = await supabase.auth.getSession();
-      session = data.session;
-    } catch {
-      return;
-    }
-    if (!session) {
-      hearts.forEach((h) =>
-        h.addEventListener('click', () => {
-          window.location.href = `/account/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
-        })
-      );
-      return;
-    }
-
-    const { data: rows } = await supabase.from('wishlist').select('product_id');
-    const wishedIds = new Set((rows || []).map((r) => String(r.product_id)));
-
-    hearts.forEach((h) => {
-      const pid = h.dataset.productId;
-      if (wishedIds.has(pid)) {
-        h.classList.add('active');
-      }
-      h.addEventListener('click', async () => {
-        const active = h.classList.contains('active');
-        if (active) {
-          await supabase.from('wishlist').delete().eq('product_id', pid);
-          h.classList.remove('active');
-        } else {
-          await supabase.from('wishlist').insert({ product_id: Number(pid), user_id: session.user.id });
-          h.classList.add('active');
-        }
-      });
-    });
-  }
-  initWishlistHearts();
-
-  // ---------- Inline Add to Cart on product cards ----------
-  document.querySelectorAll('.card-cart-row').forEach((row) => {
-    const product = JSON.parse(row.dataset.product);
-    const qtyInput = row.querySelector('.card-qty');
-    const addBtn = row.querySelector('.card-add-btn');
-    const clampCardQty = () => {
-      const max = parseInt(qtyInput.max) || 9999;
-      let val = parseInt(qtyInput.value);
-      if (!val || val < 1) val = 1;
-      if (val > max) val = max;
-      qtyInput.value = val;
-      return val;
-    };
-    qtyInput.addEventListener('input', () => {
-      qtyInput.value = qtyInput.value.replace(/[^0-9]/g, '');
-    });
-    qtyInput.addEventListener('blur', clampCardQty);
-    addBtn.addEventListener('click', () => {
-      const qty = clampCardQty();
-      addToCart(product, qty);
-      addBtn.textContent = 'Added ✓';
-      addBtn.classList.add('added');
-      setTimeout(() => {
-        addBtn.textContent = 'Add';
-        addBtn.classList.remove('added');
-      }, 1500);
-    });
-  });
 </script>

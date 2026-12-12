@@ -1,5 +1,19 @@
 ---
-const { title = 'ROBO9' } = Astro.props;
+import { BRAND } from '../lib/brand.js';
+import { siteUrl, isIndexable, isPrivatePath, abs, ldJson } from '../lib/seo.js';
+const {
+  title = BRAND.name,
+  description = BRAND.description,
+  canonicalPath,          // path for <link rel=canonical>; defaults to the current path without ?query
+  image,                  // share image (absolute or site path)
+  ogType = 'website',
+  noindex = false,        // true for search results, empty pages, 404s
+  jsonLd = [],            // structured-data objects for this page
+} = Astro.props;
+const base = siteUrl(Astro.url);
+const canonical = abs(base, canonicalPath ?? Astro.url.pathname);
+const ogImage = abs(base, image || '/logo.png');
+const robots = !isIndexable() || noindex || isPrivatePath(Astro.url.pathname) ? 'noindex, follow' : 'index, follow, max-image-preview:large';
 const q = Astro.url.searchParams.get('q') ?? '';
 ---
 <!doctype html>
@@ -9,6 +23,21 @@ const q = Astro.url.searchParams.get('q') ?? '';
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <title>{title}</title>
+  <meta name="description" content={description} />
+  <meta name="robots" content={robots} />
+  <link rel="canonical" href={canonical} />
+  <meta property="og:site_name" content={BRAND.name} />
+  <meta property="og:locale" content="en_IN" />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:type" content={ogType} />
+  <meta property="og:url" content={canonical} />
+  <meta property="og:image" content={ogImage} />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content={title} />
+  <meta name="twitter:description" content={description} />
+  <meta name="twitter:image" content={ogImage} />
+  {jsonLd.filter(Boolean).map((ld) => <script type="application/ld+json" set:html={ldJson(ld)} />)}
   <style is:global>
     :root { --brand:#0b5ed7; --navy:#0b1f3a; --ink:#1b1f24; --muted:#6b7280; --line:#e5e7eb; --bg:#f8fafc; }
     * { box-sizing:border-box; }
@@ -166,6 +195,14 @@ const q = Astro.url.searchParams.get('q') ?? '';
   <footer>
     <div class="footer-grid">
       <div class="footer-col">
+        <h4>Shop</h4>
+        <a href="/category/sensors-modules">Sensors &amp; Modules</a>
+        <a href="/category/development-boards">Development Boards</a>
+        <a href="/category/motors-drivers">Motors &amp; Drivers</a>
+        <a href="/category/power">Power &amp; Batteries</a>
+        <a href="/category/components">Components</a>
+      </div>
+      <div class="footer-col">
         <h4>Information</h4>
         <a href="/track-order">Track Your Order</a>
         <a href="/faq">FAQ</a>
@@ -235,8 +272,8 @@ const q = Astro.url.searchParams.get('q') ?? '';
         <div>
           <div class="cat-row" data-id="${p.id}"><span>${p.name}</span><span class="chev">›</span></div>
           <div class="cat-sub-list" data-sub-for="${p.id}">
-            <a class="cat-viewall-row" href="/?cat=${p.id}">View all ${p.name}</a>
-            ${(children[p.id] || []).map((c) => `<a class="cat-sub-row" href="/?cat=${c.id}">${c.name}</a>`).join('')}
+            <a class="cat-viewall-row" href="/category/${p.slug}">View all ${p.name}</a>
+            ${(children[p.id] || []).map((c) => `<a class="cat-sub-row" href="/category/${c.slug}">${c.name}</a>`).join('')}
           </div>
         </div>`
           )

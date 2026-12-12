@@ -1,0 +1,105 @@
+---
+// One page per category (e.g. /category/gas) so Google has a real, crawlable page for
+// searches like "gas sensor modules online India", instead of the old /?cat=10 links.
+import Layout from '../../layouts/Layout.astro';
+import ProductGrid from '../../components/ProductGrid.astro';
+import { getSupabase } from '../../lib/supabase.js';
+import { BRAND } from '../../lib/brand.js';
+import { siteUrl, breadcrumbLd, abs } from '../../lib/seo.js';
+
+const { slug } = Astro.params;
+const base = siteUrl(Astro.url);
+let cats = [], current = null, parent = null, children = [], products = [];
+let loadError = false;
+
+try {
+  const supabase = getSupabase();
+  const { data: catData, error: catErr } = await supabase.from('categories').select('*').order('sort_order');
+  if (catErr) throw catErr;
+  cats = catData ?? [];
+  current = cats.find((c) => c.slug === slug) || null;
+  if (current) {
+    parent = current.parent_id ? cats.find((c) => c.id === current.parent_id) : null;
+    children = cats.filter((c) => c.parent_id === current.id);
+    const ids = [current.id, ...children.map((c) => c.id)];
+    const { data, error } = await supabase
+      .from('products')
+      .select('id,slug,name,sku,mrp,selling_price,stock,image_url')
+      .in('category_id', ids)
+      .eq('active', true)
+      .order('stock', { ascending: false })
+      .order('name')
+      .limit(200);
+    if (error) throw error;
+    products = data ?? [];
+  }
+} catch {
+  loadError = true;
+}
+
+if (!current && !loadError) Astro.response.status = 404;
+
+const name = current?.name ?? 'Category';
+const inStock = products.filter((p) => p.stock > 0).length;
+const title = current ? `${name} – Buy Online in India | ${BRAND.name}` : `Category not found | ${BRAND.name}`;
+const description = current
+  ? `Buy ${name.toLowerCase()} online at ${BRAND.name}. ${inStock || products.length} parts in stock${parent ? ` in ${parent.name}` : ''}, GST invoice, dispatch within 24 hours, Cash on Delivery across India.`
+  : BRAND.description;
+const crumbs = [{ name: 'Home', path: '/' }];
+if (parent) crumbs.push({ name: parent.name, path: `/category/${parent.slug}` });
+if (current) crumbs.push({ name, path: `/category/${current.slug}` });
+const itemList = products.length
+  ? {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name,
+      itemListElement: products.slice(0, 50).map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: abs(base, `/product/${p.slug}`), name: p.name })),
+    }
+  : null;
+---
+<Layout
+  title={title}
+  description={description}
+  noindex={!current || products.length === 0}
+  image={products.find((p) => p.image_url)?.image_url}
+  jsonLd={current ? [breadcrumbLd(base, crumbs), itemList] : []}
+>
+  {loadError && (
+    <p style="background:#fdeceb;color:#8a1c14;padding:14px;border-radius:10px;margin-bottom:16px;">Sorry — we could not load the products right now. Please refresh the page in a moment.</p>
+  )}
+  <nav aria-label="Breadcrumb" class="crumbs">
+    {crumbs.map((c, i) => (i < crumbs.length - 1 ? <><a href={c.path}>{c.name}</a> › </> : <span>{c.name}</span>))}
+  </nav>
+  {!current && !loadError && <><h1>Category not found</h1><p><a href="/" style="color:var(--brand)">See all parts →</a></p></>}
+  {current && (
+    <>
+      <div class="section-head" style="margin-top:8px">
+        <h1 style="margin:0;font-size:26px">{name}</h1>
+        <span style="color:var(--muted);font-size:14px">{products.length} parts</span>
+      </div>
+      <p class="cat-intro">
+        Shop {name.toLowerCase()} for Arduino-compatible, ESP32 and robotics projects. Every order comes with a GST
+        invoice, is dispatched within 24 hours (Mon–Sat) and can be paid by UPI, card or Cash on Delivery anywhere in India.
+      </p>
+      {children.length > 0 && (
+        <div class="chips">
+          {children.map((c) => <a class="chip" href={`/category/${c.slug}`}>{c.name}</a>)}
+        </div>
+      )}
+      {parent && (
+        <div class="chips">
+          <a class="chip" href={`/category/${parent.slug}`}>← All {parent.name}</a>
+          {cats.filter((c) => c.parent_id === parent.id && c.id !== current.id).map((c) => <a class="chip" href={`/category/${c.slug}`}>{c.name}</a>)}
+        </div>
+      )}
+      <ProductGrid products={products} emptyText="No parts in this category yet — new stock is added every week." />
+    </>
+  )}
+</Layout>
+
+<style>
+  .section-head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+  .crumbs { font-size:13px; color:var(--muted); margin:2px 0 6px; }
+  .crumbs a { color:var(--brand); }
+  .cat-intro { color:var(--muted); max-width:760px; line-height:1.55; margin:6px 0 14px; }
+</style>
