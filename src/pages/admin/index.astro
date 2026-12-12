@@ -327,6 +327,7 @@ const statuses = ['placed', 'confirmed', 'shipped', 'delivered', 'cancelled', 'r
                   <strong>Order</strong><br/>
                   Placed: ${new Date(ord.created_at).toLocaleString('en-IN')}<br/>
                   Subtotal: ${rupeesClient(ord.subtotal)}<br/>
+                  ${Number(ord.discount) > 0 ? `Coupon ${escapeHtml(ord.coupon_code || '')}: −${rupeesClient(ord.discount)}<br/>` : ''}
                   Shipping: ${rupeesClient(ord.shipping_charge)}${ord.cod_fee ? ` + COD fee ${rupeesClient(ord.cod_fee)}` : ''}<br/>
                   <strong>Total: ${rupeesClient(ord.total)}</strong><br/>
                   ${ord.notes ? `Notes: ${escapeHtml(ord.notes)}` : ''}

@@ -1,6 +1,7 @@
 import { getServiceSupabase, getSupabase } from '../../lib/supabase.js';
 import { sendEmail, orderEmailHtml } from '../../lib/email.js';
 import { env as cfEnv } from 'cloudflare:workers';
+import { findValidCoupon, couponDiscount } from '../../lib/coupons.js';
 
 export const prerender = false;
 
@@ -11,7 +12,7 @@ function json(status, obj) {
 export async function POST({ request }) {
   try {
     const body = await request.json();
-    const { items, customer, payment_method, access_token } = body || {};
+    const { items, customer, payment_method, access_token, coupon_code } = body || {};
 
     // If the customer is logged in, verify their token (never trust a client-supplied user id directly).
     let user_id = null;
@@ -76,6 +77,17 @@ export async function POST({ request }) {
       });
     }
 
+    // Coupon: re-validated here on the server. The discount is a % of the product
+    // subtotal only; the free-shipping threshold uses the subtotal BEFORE the discount.
+    let discount = 0;
+    let appliedCoupon = null;
+    if (coupon_code && String(coupon_code).trim()) {
+      const { coupon, error: couponErr } = await findValidCoupon(supabase, coupon_code, subtotal);
+      if (couponErr) return json(400, { error: couponErr });
+      discount = couponDiscount(coupon, subtotal);
+      appliedCoupon = coupon.code;
+    }
+
     let shipping = Number(settings.flat_shipping) || 0;
     if (settings.free_shipping_above != null && subtotal >= Number(settings.free_shipping_above)) shipping = 0;
 
@@ -86,7 +98,7 @@ export async function POST({ request }) {
         return json(400, { error: `Cash on Delivery isn't available for orders above ₹${settings.max_cod_value}. Please pay online.` });
       }
     }
-    const total = subtotal + shipping + codFee;
+    const total = subtotal - discount + shipping + codFee;
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')
@@ -101,6 +113,8 @@ export async function POST({ request }) {
         subtotal,
         shipping_charge: shipping,
         cod_fee: codFee,
+        discount,
+        coupon_code: appliedCoupon,
         total,
         payment_method,
         payment_status: payment_method === 'cod' ? 'cod_due' : 'pending',
@@ -126,6 +140,8 @@ export async function POST({ request }) {
         subtotal,
         shipping_charge: shipping,
         cod_fee: codFee,
+        discount,
+        coupon_code: appliedCoupon,
         total,
         payment_method,
         address_line: customer.address_line,

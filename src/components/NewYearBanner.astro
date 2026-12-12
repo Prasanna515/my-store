@@ -1,0 +1,134 @@
+---
+// "Happy New Year" offer strip for the top of the homepage.
+// Pass the live coupon row (from liveCoupon()); renders nothing when it is null,
+// so switching the coupon off in the database also hides this banner.
+const { coupon } = Astro.props;
+const until = coupon
+  ? new Date(coupon.valid_until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })
+  : '';
+const pct = coupon ? Number(coupon.percent_off) : 0;
+---
+{coupon && (
+  <section class="ny-banner" aria-label="Happy New Year offer">
+    <span class="ny-spark s1" aria-hidden="true"></span>
+    <span class="ny-spark s2" aria-hidden="true"></span>
+    <span class="ny-spark s3" aria-hidden="true"></span>
+    <span class="ny-spark s4" aria-hidden="true"></span>
+    <span class="ny-spark s5" aria-hidden="true"></span>
+    <div class="ny-left">
+      <span class="ny-kicker">✨ New Year Offer</span>
+      <h2 class="ny-title">Happy New Year <span class="ny-year">2027</span></h2>
+      <p class="ny-sub">Start the year building something new. Get <b>{pct}% off</b> all parts on your order.</p>
+    </div>
+    <div class="ny-right">
+      <div class="ny-off"><span class="ny-pct">{pct}%</span><span class="ny-offtxt">OFF</span></div>
+      <button type="button" class="ny-code" data-code={coupon.code} title="Tap to copy the code">
+        <span class="ny-code-label">Use code</span>
+        <span class="ny-code-val">{coupon.code}</span>
+        <span class="ny-code-copy">Tap to copy</span>
+      </button>
+      <span class="ny-valid">Valid till {until}</span>
+    </div>
+  </section>
+)}
+
+<style>
+  .ny-banner {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 22px 26px;
+    margin-bottom: 18px;
+    border-radius: 16px;
+    color: #fff;
+    background:
+      radial-gradient(circle at 12% 20%, rgba(255, 215, 120, 0.22), transparent 38%),
+      radial-gradient(circle at 88% 85%, rgba(140, 120, 255, 0.35), transparent 42%),
+      linear-gradient(120deg, #0b1f3a 0%, #23185c 55%, #3a1468 100%);
+    box-shadow: 0 10px 28px rgba(11, 31, 58, 0.25);
+  }
+  .ny-left { position: relative; z-index: 1; min-width: 0; }
+  .ny-kicker {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #ffe39a;
+    background: rgba(255, 227, 154, 0.12);
+    border: 1px solid rgba(255, 227, 154, 0.35);
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .ny-title {
+    margin: 10px 0 6px;
+    font-size: clamp(24px, 3.6vw, 38px);
+    line-height: 1.1;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+  .ny-year {
+    background: linear-gradient(90deg, #ffd56b, #fff3c4 45%, #f5b83d);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .ny-sub { margin: 0; font-size: 15px; color: #dfe4f2; }
+  .ny-sub b { color: #ffe39a; }
+  .ny-right { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; flex-shrink: 0; }
+  .ny-off { display: flex; align-items: baseline; gap: 4px; line-height: 1; }
+  .ny-pct { font-size: 46px; font-weight: 900; color: #ffd56b; text-shadow: 0 2px 12px rgba(255, 213, 107, 0.35); }
+  .ny-offtxt { font-size: 18px; font-weight: 800; color: #fff; }
+  .ny-code {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    padding: 8px 18px;
+    border: 2px dashed #ffd56b;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.15s;
+  }
+  .ny-code:hover { background: rgba(255, 255, 255, 0.16); transform: translateY(-1px); }
+  .ny-code-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #cfd5e6; }
+  .ny-code-val { font-size: 22px; font-weight: 800; letter-spacing: 0.12em; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .ny-code-copy { font-size: 11px; color: #ffe39a; }
+  .ny-valid { font-size: 12px; color: #cfd5e6; }
+
+  .ny-spark { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: #ffe39a; opacity: 0.8; animation: ny-twinkle 2.6s ease-in-out infinite; }
+  .ny-spark.s1 { top: 14%; left: 46%; }
+  .ny-spark.s2 { top: 72%; left: 38%; width: 4px; height: 4px; animation-delay: 0.6s; background: #fff; }
+  .ny-spark.s3 { top: 22%; left: 70%; width: 5px; height: 5px; animation-delay: 1.2s; background: #c9b8ff; }
+  .ny-spark.s4 { top: 80%; left: 62%; animation-delay: 1.8s; }
+  .ny-spark.s5 { top: 40%; left: 92%; width: 4px; height: 4px; animation-delay: 0.9s; background: #fff; }
+  @keyframes ny-twinkle { 0%, 100% { transform: scale(0.6); opacity: 0.3; } 50% { transform: scale(1.4); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .ny-spark { animation: none; } }
+
+  @media (max-width: 640px) {
+    .ny-banner { flex-direction: column; align-items: flex-start; padding: 18px; gap: 14px; }
+    .ny-right { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .ny-pct { font-size: 36px; }
+    .ny-valid { width: 100%; }
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('.ny-code').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const code = btn.dataset.code || '';
+      // Remember it so checkout applies it automatically.
+      try { localStorage.setItem('r9_coupon', code); } catch {}
+      try { await navigator.clipboard.writeText(code); } catch {}
+      const hint = btn.querySelector('.ny-code-copy');
+      if (hint) {
+        hint.textContent = 'Copied! Applied at checkout';
+        setTimeout(() => (hint.textContent = 'Tap to copy'), 2500);
+      }
+    });
+  });
+</script>

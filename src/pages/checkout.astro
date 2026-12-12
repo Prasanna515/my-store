@@ -47,6 +47,14 @@ try {
         </label>
       )}
     </fieldset>
+    <div class="coupon-box">
+      <label for="coupon-input" style="font-size:13px;font-weight:600">Have a coupon code?</label>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <input id="coupon-input" placeholder="e.g. NEW5" autocomplete="off" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:8px;text-transform:uppercase" />
+        <button type="button" id="coupon-apply" class="btn" style="padding:10px 16px">Apply</button>
+      </div>
+      <div id="coupon-msg" style="font-size:13px;margin-top:6px"></div>
+    </div>
     <div id="summary" style="background:#f8fafc;padding:10px;border-radius:8px"></div>
     <div id="checkout-msg" style="color:#b91c1c"></div>
     <button type="submit" class="btn">Place Order</button>
@@ -154,15 +162,72 @@ try {
     renderItems();
     loadStock().then(renderItems);
 
+    // Coupon (checked by /api/coupon for the preview; /api/checkout re-checks it on the server).
+    let coupon = null; // { code, percent_off }
+    const couponInput = document.getElementById('coupon-input');
+    const couponMsg = document.getElementById('coupon-msg');
+    const couponBtn = document.getElementById('coupon-apply');
+    const cartSubtotal = () => cart.reduce((s, c) => s + c.qty * Number(c.price), 0);
+
+    function showCouponApplied() {
+      couponInput.value = coupon.code;
+      couponInput.readOnly = true;
+      couponBtn.textContent = 'Remove';
+      couponMsg.style.color = '#15803d';
+      couponMsg.textContent = `🎉 ${coupon.code} applied: ${coupon.percent_off}% off your items`;
+    }
+    function clearCoupon(message = '') {
+      coupon = null;
+      couponInput.readOnly = false;
+      couponBtn.textContent = 'Apply';
+      couponMsg.style.color = '#b91c1c';
+      couponMsg.textContent = message;
+      try { localStorage.removeItem('r9_coupon'); } catch {}
+      updateSummary();
+    }
+    async function applyCoupon(code, quiet = false) {
+      code = String(code || '').trim().toUpperCase();
+      if (!code) return;
+      couponBtn.disabled = true;
+      try {
+        const res = await fetch('/api/coupon', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code, subtotal: cartSubtotal() }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Invalid coupon code.');
+        coupon = { code: data.code, percent_off: data.percent_off };
+        try { localStorage.setItem('r9_coupon', data.code); } catch {}
+        showCouponApplied();
+        updateSummary();
+      } catch (err) {
+        if (quiet) clearCoupon('');
+        else clearCoupon(err.message);
+      } finally {
+        couponBtn.disabled = false;
+      }
+    }
+    couponBtn.addEventListener('click', () => (coupon ? clearCoupon('') : applyCoupon(couponInput.value)));
+    couponInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (!coupon) applyCoupon(couponInput.value);
+      }
+    });
+
     function updateSummary() {
-      const subtotal = cart.reduce((s, c) => s + c.qty * Number(c.price), 0);
+      const subtotal = cartSubtotal();
+      const discount = coupon ? Math.floor((subtotal * coupon.percent_off) / 100) : 0;
       const method = document.querySelector('input[name=payment_method]:checked')?.value || 'online';
       let shipping = flatShipping;
       if (freeShippingAbove != null && subtotal >= freeShippingAbove) shipping = 0;
       const fee = method === 'cod' ? codFee : 0;
-      const total = subtotal + shipping + fee;
+      const total = subtotal - discount + shipping + fee;
       document.getElementById('summary').innerHTML =
-        `Subtotal: ${rupees(subtotal)}<br>Shipping: ${shipping === 0 ? '<b style="color:#15803d">FREE</b>' : rupees(shipping)}` +
+        `Subtotal: ${rupees(subtotal)}` +
+        (discount ? `<br><span style="color:#15803d">Coupon ${coupon.code} (${coupon.percent_off}% off): −${rupees(discount)}</span>` : '') +
+        `<br>Shipping: ${shipping === 0 ? '<b style="color:#15803d">FREE</b>' : rupees(shipping)}` +
         (freeShippingAbove != null && shipping > 0
           ? `<br><small style="color:#0b5ed7">Add ${rupees(Math.ceil(freeShippingAbove - subtotal))} more for free shipping</small>`
           : '') +
@@ -171,6 +236,10 @@ try {
     }
     document.querySelectorAll('input[name=payment_method]').forEach((r) => r.addEventListener('change', updateSummary));
     updateSummary();
+    try {
+      const saved = new URLSearchParams(location.search).get('coupon') || localStorage.getItem('r9_coupon');
+      if (saved) applyCoupon(saved, true);
+    } catch {}
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -198,13 +267,17 @@ try {
         const res = await fetch('/api/checkout', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items, customer, payment_method, access_token }),
+          body: JSON.stringify({ items, customer, payment_method, access_token, coupon_code: coupon?.code || null }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+        if (!res.ok) {
+          if (coupon && /coupon/i.test(data.error || '')) clearCoupon(data.error);
+          throw new Error(data.error || 'Something went wrong.');
+        }
 
         if (data.payment_method === 'cod') {
           clearCart();
+          try { localStorage.removeItem('r9_coupon'); } catch {}
           window.location.href = `/order-confirmation?order=${encodeURIComponent(data.order_number)}`;
           return;
         }
@@ -230,6 +303,7 @@ try {
               return;
             }
             clearCart();
+            try { localStorage.removeItem('r9_coupon'); } catch {}
             window.location.href = `/order-confirmation?order=${encodeURIComponent(verifyData.order_number)}`;
           },
           modal: {

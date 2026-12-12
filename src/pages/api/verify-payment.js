@@ -56,6 +56,8 @@ export async function POST({ request }) {
       subtotal: order.subtotal,
       shipping_charge: order.shipping_charge,
       cod_fee: order.cod_fee,
+      discount: order.discount,
+      coupon_code: order.coupon_code,
       total: order.total,
       payment_method: order.payment_method,
       address_line: order.address_line,

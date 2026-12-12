@@ -28,7 +28,7 @@ export async function sendEmail({ to, subject, html }) {
 }
 
 export function orderEmailHtml({
-  order_number, customer_name, items, subtotal, shipping_charge, cod_fee, total,
+  order_number, customer_name, items, subtotal, shipping_charge, cod_fee, total, discount, coupon_code,
   payment_method, address_line, city, state, pincode,
 }) {
   const rupees = (n) => '₹' + Number(n).toLocaleString('en-IN');
@@ -61,6 +61,7 @@ export function orderEmailHtml({
     </table>
     <p style="text-align:right">
       Subtotal: ${rupees(subtotal)}<br/>
+      ${Number(discount) > 0 ? `Coupon ${coupon_code || ''}: −${rupees(discount)}<br/>` : ''}
       Shipping: ${rupees(shipping_charge)}<br/>
       ${cod_fee ? `COD fee: ${rupees(cod_fee)}<br/>` : ''}
       <b>Total: ${rupees(total)}</b>

@@ -1,7 +1,9 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import ProductGrid from '../components/ProductGrid.astro';
-import { getSupabase } from '../lib/supabase.js';
+import { getSupabase, getServiceSupabase } from '../lib/supabase.js';
+import NewYearBanner from '../components/NewYearBanner.astro';
+import { liveCoupon } from '../lib/coupons.js';
 import { BRAND } from '../lib/brand.js';
 import { siteUrl, organizationLd, websiteLd } from '../lib/seo.js';
 import { HERO_SLIDES, CATEGORY_IMAGES, POPULAR, TRUST, img, tileRank } from '../lib/home-content.js';
@@ -12,6 +14,7 @@ const catId = Number(Astro.url.searchParams.get('cat')) || null;
 let cats = [], parents = [], current = null, products = [];
 let debugError = null;
 let tiles = [], popular = [], totalParts = 0;
+let nyCoupon = null;
 const base = siteUrl(Astro.url);
 
 try {
@@ -49,6 +52,8 @@ try {
       .sort((a, b) => tileRank(a.slug) - tileRank(b.slug));
     const live = new Set(cats.filter((c) => perCat[c.id]).map((c) => c.slug));
     popular = POPULAR.filter((x) => live.has(x.slug));
+    // New Year banner shows only while coupon NEW5 is active in the database.
+    try { nyCoupon = await liveCoupon(getServiceSupabase(), 'NEW5'); } catch { nyCoupon = null; }
   }
 } catch (e) {
   debugError = (e && (e.message || e.toString())) + (e && e.stack ? '\n' + e.stack : '');
@@ -70,6 +75,7 @@ const TRUST_ICONS = {
   {debugError && (
     <p style="background:#fee2e2;color:#7f1d1d;padding:14px;border-radius:8px;margin-bottom:16px;">Sorry — we could not load the products right now. Please refresh the page in a moment.</p>
   )}
+  {!current && !q && <NewYearBanner coupon={nyCoupon} />}
   {!current && !q && (
     <div class="hero-carousel" id="hero-carousel">
       <div class="hero-track" id="hero-track">
