@@ -1,12 +1,15 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { getSupabase } from '../lib/supabase.js';
+import { env as cfEnv } from 'cloudflare:workers';
 
 let settings = { cod_enabled: false, flat_shipping: 60, cod_fee: 0, free_shipping_above: null };
 try {
   const supabase = getSupabase();
   const { data } = await supabase.from('settings').select('*').eq('id', 1).single();
   if (data) settings = data;
+  // ROBO9 takes Razorpay only: ALLOW_COD="no" switches COD off here whatever the shared settings say.
+  if (String(cfEnv?.ALLOW_COD ?? '').trim().toLowerCase() === 'no') settings = { ...settings, cod_enabled: false };
 } catch (e) {
   // fall back to the defaults above if settings can't be read
 }
@@ -37,11 +40,12 @@ try {
       <label style="display:block;margin-bottom:6px">
         <input type="radio" name="payment_method" value="online" checked /> Pay online (Razorpay)
       </label>
-      <label style={`display:block;opacity:${settings.cod_enabled ? 1 : 0.5}`}>
-        <input type="radio" name="payment_method" value="cod" disabled={!settings.cod_enabled} />
-        {' '}Cash on Delivery{settings.cod_fee > 0 && ` (+₹${settings.cod_fee} fee)`}
-        {!settings.cod_enabled && ' — currently unavailable'}
-      </label>
+      {settings.cod_enabled && (
+        <label style="display:block">
+          <input type="radio" name="payment_method" value="cod" />
+          {' '}Cash on Delivery{settings.cod_fee > 0 && ` (+₹${settings.cod_fee} fee)`}
+        </label>
+      )}
     </fieldset>
     <div id="summary" style="background:#f8fafc;padding:10px;border-radius:8px"></div>
     <div id="checkout-msg" style="color:#b91c1c"></div>
@@ -158,7 +162,10 @@ try {
       const fee = method === 'cod' ? codFee : 0;
       const total = subtotal + shipping + fee;
       document.getElementById('summary').innerHTML =
-        `Subtotal: ${rupees(subtotal)}<br>Shipping: ${rupees(shipping)}` +
+        `Subtotal: ${rupees(subtotal)}<br>Shipping: ${shipping === 0 ? '<b style="color:#15803d">FREE</b>' : rupees(shipping)}` +
+        (freeShippingAbove != null && shipping > 0
+          ? `<br><small style="color:#0b5ed7">Add ${rupees(Math.ceil(freeShippingAbove - subtotal))} more for free shipping</small>`
+          : '') +
         (fee ? `<br>COD fee: ${rupees(fee)}` : '') +
         `<br><b>Total: ${rupees(total)}</b>`;
     }

@@ -47,6 +47,7 @@ export async function POST({ request }) {
     // the browser (prices, COD availability) is trusted.
     const { data: settings, error: setErr } = await supabase.from('settings').select('*').eq('id', 1).single();
     if (setErr) throw setErr;
+    if (String(cfEnv.ALLOW_COD ?? '').trim().toLowerCase() === 'no') settings.cod_enabled = false;
 
     if (payment_method === 'cod' && !settings.cod_enabled) {
       return json(400, { error: 'Cash on Delivery is currently unavailable. Please pay online instead.' });

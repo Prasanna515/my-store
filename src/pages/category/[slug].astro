@@ -43,7 +43,7 @@ const name = current?.name ?? 'Category';
 const inStock = products.filter((p) => p.stock > 0).length;
 const title = current ? `${name} – Buy Online in India | ${BRAND.name}` : `Category not found | ${BRAND.name}`;
 const description = current
-  ? `Buy ${name.toLowerCase()} online at ${BRAND.name}. ${inStock || products.length} parts in stock${parent ? ` in ${parent.name}` : ''}, GST invoice, dispatch within 24 hours, Cash on Delivery across India.`
+  ? `Buy ${name.toLowerCase()} online at ${BRAND.name}. ${inStock || products.length} parts in stock${parent ? ` in ${parent.name}` : ''}, GST invoice, daily dispatch, free shipping above ₹999.`
   : BRAND.description;
 const crumbs = [{ name: 'Home', path: '/' }];
 if (parent) crumbs.push({ name: parent.name, path: `/category/${parent.slug}` });
@@ -79,7 +79,7 @@ const itemList = products.length
       </div>
       <p class="cat-intro">
         Shop {name.toLowerCase()} for Arduino-compatible, ESP32 and robotics projects. Every order comes with a GST
-        invoice, is dispatched within 24 hours (Mon–Sat) and can be paid by UPI, card or Cash on Delivery anywhere in India.
+        invoice, is dispatched within 24 hours (Mon–Sat) and ships free across India on orders of ₹999 and above. Pay securely by UPI, card or net banking via Razorpay.
       </p>
       {children.length > 0 && (
         <div class="chips">

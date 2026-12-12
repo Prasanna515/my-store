@@ -86,6 +86,6 @@ export const POPULAR = [
 export const TRUST = [
   { icon: 'truck', title: 'Daily dispatch', text: 'Orders packed & shipped every working day' },
   { icon: 'invoice', title: 'GST invoice included', text: 'Claim input credit on every order' },
-  { icon: 'bolt', title: 'Fast delivery', text: 'Tracked shipping across India' },
-  { icon: 'shield', title: 'Secure payments', text: 'UPI, cards, net banking & COD' },
+  { icon: 'bolt', title: 'Free shipping ₹999+', text: 'Fast, tracked delivery across India' },
+  { icon: 'shield', title: 'Secure payments', text: 'UPI, cards & net banking via Razorpay' },
 ];

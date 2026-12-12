@@ -97,9 +97,9 @@ const q = Astro.url.searchParams.get('q') ?? '';
     .wishlist-heart {
       position:absolute; top:8px; right:8px; background:#fff; border:1px solid var(--line); border-radius:50%;
       width:30px; height:30px; display:flex; align-items:center; justify-content:center; font-size:16px;
-      cursor:pointer; color:var(--ink); z-index:2; line-height:1;
+      cursor:pointer; color:var(--ink); z-index:2; line-height:1; padding:0;
     }
-    .wishlist-heart svg { display:block; }
+    .wishlist-heart svg { display:block; flex-shrink:0; }
     .wishlist-heart.active { color:#b91c1c; border-color:#b91c1c; background:#fef2f2; }
     .wishlist-heart.active svg path { fill:currentColor; }
     .card-cart-row { display:flex; flex-wrap:nowrap; align-items:stretch; gap:6px; margin-top:4px; width:100%; }
@@ -229,7 +229,7 @@ const q = Astro.url.searchParams.get('q') ?? '';
       </div>
     </div>
     <div class="footer-bottom">
-      We accept UPI · Cards · Net Banking · Cash on Delivery (via Razorpay)
+      Secure online payments via Razorpay: UPI · Cards · Net Banking · Wallets
       <br />© <span id="footer-year"></span> ROBO9 (VGP RETAILS). All rights reserved. GSTIN: 33CRQPP6851B1ZL
     </div>
   </footer>
