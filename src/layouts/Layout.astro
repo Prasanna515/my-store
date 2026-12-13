@@ -247,6 +247,11 @@ const q = Astro.url.searchParams.get('q') ?? '';
           data: { session },
         } = await supabase.auth.getSession();
         if (!session) return;
+        // Show the customer that they are still logged in.
+        const first = String(session.user?.user_metadata?.name || '').trim().split(/\s+/)[0];
+        document.querySelectorAll('a.icon-btn[title="My Account"] .icon-label').forEach((el) => {
+          el.textContent = first ? 'Hi, ' + first.slice(0, 12) : 'My Account';
+        });
         const { count } = await supabase.from('wishlist').select('id', { count: 'exact', head: true });
         if (count) {
           document.querySelectorAll('#wishlist-badge, #wishlist-badge-mobile').forEach((el) => {

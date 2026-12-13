@@ -241,6 +241,54 @@ try {
       if (saved) applyCoupon(saved, true);
     } catch {}
 
+    // Logged-in customer: fill the form from their saved address (or last order).
+    (async () => {
+      try {
+        const supabase = await getBrowserSupabase();
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session) return;
+        let saved = null;
+        const { data: addr } = await supabase
+          .from('customer_addresses')
+          .select('name,phone,address_line,city,state,pincode')
+          .eq('user_id', session.user.id)
+          .maybeSingle();
+        if (addr) saved = addr;
+        else {
+          const { data: last } = await supabase
+            .from('orders')
+            .select('customer_name,phone,address_line,city,state,pincode')
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (last) saved = { ...last, name: last.customer_name };
+        }
+        const values = {
+          name: saved?.name || session.user.user_metadata?.name || '',
+          email: session.user.email || '',
+          phone: saved?.phone || '',
+          address_line: saved?.address_line || '',
+          city: saved?.city || '',
+          state: saved?.state || '',
+          pincode: saved?.pincode || '',
+        };
+        for (const [k, v] of Object.entries(values)) {
+          const el = form.elements.namedItem(k);
+          if (el && !el.value && v) el.value = v;
+        }
+        if (saved) {
+          const note = document.createElement('div');
+          note.style.cssText = 'font-size:13px;color:#047857;background:#ecfdf5;padding:8px 10px;border-radius:8px';
+          note.textContent = '✓ Your saved address is filled in. Change anything if needed — we will remember it for next time.';
+          form.insertBefore(note, form.firstChild);
+        }
+      } catch {
+        // guest checkout — nothing to fill
+      }
+    })();
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const msg = document.getElementById('checkout-msg');

@@ -129,6 +129,23 @@ export async function POST({ request }) {
       .insert(orderItems.map((i) => ({ ...i, order_id: order.id })));
     if (itemsErr) throw itemsErr;
 
+    // Logged-in customer: remember this address for their next order.
+    // Best-effort — a failure here must never block the order.
+    if (user_id) {
+      try {
+        await supabase.from('customer_addresses').upsert({
+          user_id,
+          name: customer.name,
+          phone: customer.phone,
+          address_line: customer.address_line,
+          city: customer.city,
+          state: customer.state,
+          pincode: customer.pincode,
+          updated_at: new Date().toISOString(),
+        });
+      } catch {}
+    }
+
     if (payment_method === 'cod') {
       const { error: stockErr } = await supabase.rpc('deduct_order_stock', { p_order_id: order.id });
       if (stockErr) throw stockErr;
