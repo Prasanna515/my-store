@@ -39,6 +39,19 @@ export function snippet(text, max = 155) {
   return cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 20)).replace(/[\s,;:.–-]+$/, '') + '…';
 }
 
+// Whole sentences from text that fit in max characters (no mid-word "…" cut-offs).
+export function fitSentences(text, max) {
+  const s = String(text || '').replace(/<[^>]+>/g, ' ').replace(/\uFFFD/g, '•').replace(/\s+/g, ' ').trim();
+  if (!s || max < 20) return '';
+  if (s.length <= max) return s;
+  let out = '';
+  for (const part of s.match(/[^.!?]+[.!?]+(\s|$)/g) || []) {
+    if ((out + part).trim().length > max) break;
+    out += part;
+  }
+  return out.trim();
+}
+
 export function organizationLd(base) {
   return {
     '@context': 'https://schema.org',

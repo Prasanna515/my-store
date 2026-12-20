@@ -3,7 +3,7 @@ import Layout from '../../layouts/Layout.astro';
 import { getSupabase, rupees } from '../../lib/supabase.js';
 import { BRAND } from '../../lib/brand.js';
 import ProductGrid from '../../components/ProductGrid.astro';
-import { siteUrl, productLd, breadcrumbLd, snippet } from '../../lib/seo.js';
+import { siteUrl, productLd, breadcrumbLd, snippet, fitSentences } from '../../lib/seo.js';
 
 const { slug } = Astro.params;
 let p = null;
@@ -44,14 +44,18 @@ try {
 if (!p && !debugError) Astro.response.status = 404;
 const off = p && p.mrp > p.selling_price ? Math.round((1 - p.selling_price / p.mrp) * 100) : 0;
 const pageTitle = p ? `${p.name} – Buy Online in India at ${rupees(p.selling_price)} | ${BRAND.name}` : `Product not found | ${BRAND.name}`;
+const metaHead = p
+  ? `Buy ${p.name} online at ${rupees(p.selling_price)}${off > 0 ? ` (${off}% off)` : ''}.${p.stock > 0 ? ' In stock, ships in 24 hours.' : ''} Free shipping on ₹499+.`
+  : '';
 const metaDesc = p
-  ? snippet(`Buy ${p.name} (SKU ${p.sku}) online at ${rupees(p.selling_price)}${off > 0 ? ` (${off}% off)` : ''}. ${p.short_description || ''} ${p.stock > 0 ? 'In stock, dispatched in 24 hours.' : ''} GST invoice, free shipping above ₹499.`, 160)
+  ? snippet(`${metaHead} ${fitSentences(p.short_description, 158 - metaHead.length)}`, 160)
   : BRAND.description;
 const crumbs = [{ name: 'Home', path: '/' }];
 if (parentCat) crumbs.push({ name: parentCat.name, path: `/category/${parentCat.slug}` });
 if (category) crumbs.push({ name: category.name, path: `/category/${category.slug}` });
 if (p) crumbs.push({ name: p.name, path: `/product/${p.slug}` });
 const ld = p ? [productLd(base, p, { shippingRupees: shipping, categoryName: category?.name }), breadcrumbLd(base, crumbs)] : [];
+const waText = p ? encodeURIComponent(`Hi ${BRAND.name}, I have a question about: ${p.name} (SKU ${p.sku})`) : '';
 ---
 <Layout title={pageTitle} description={metaDesc} image={p?.image_url} ogType={p ? 'product' : 'website'} noindex={!p} jsonLd={ld}>
   {debugError && (
@@ -84,6 +88,13 @@ const ld = p ? [productLd(base, p, { shippingRupees: shipping, categoryName: cat
           <span id="add-msg" style="margin-left:10px;color:#15803d"></span>
         </div>
       )}
+      <a href={`https://wa.me/${BRAND.phoneRaw}?text=${waText}`} target="_blank" rel="noopener" style="display:inline-block;margin-top:14px;color:#128c7e;font-weight:600">💬 Ask about this part on WhatsApp</a>
+      <ul style="list-style:none;padding:14px 0 0;margin:16px 0 0;border-top:1px solid var(--line);display:grid;gap:8px;font-size:14px;color:var(--muted)">
+        <li>⚡ Dispatched within 24 hours (Mon–Sat)</li>
+        <li>🧾 GST invoice included</li>
+        <li>🚚 Free shipping on orders of ₹499 and above</li>
+        <li>🔒 Secure payment by UPI, card or net banking (Razorpay)</li>
+      </ul>
     </div>
   </div>
   )}
