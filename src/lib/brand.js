@@ -3,7 +3,7 @@ export const BRAND = {
   name: 'ROBO9',
   tagline: 'Electronics & automation parts',
   description:
-    'ROBO9 — buy sensors, modules, UNO & Nano boards, ESP32, motor drivers and robotics parts online in India. GST invoice, daily dispatch, free shipping above ₹999, secure Razorpay payments.',
+    'ROBO9 — buy sensors, modules, UNO & Nano boards, ESP32, motor drivers and robotics parts online in India. GST invoice, daily dispatch, free shipping above ₹499, secure Razorpay payments.',
   legalName: 'VGP RETAILS',
   gstin: '33CRQPP6851B1ZL',
   email: 'support@robo9.in',

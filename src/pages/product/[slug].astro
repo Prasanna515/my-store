@@ -18,12 +18,14 @@ try {
   if (p) {
     const [catRes, setRes] = await Promise.all([
       supabase.from('categories').select('id,name,slug,parent_id'),
-      supabase.from('settings').select('flat_shipping').limit(1).maybeSingle(),
+      supabase.from('settings').select('flat_shipping,free_shipping_above').limit(1).maybeSingle(),
     ]);
     const cats = catRes.data ?? [];
     category = cats.find((c) => c.id === p.category_id) || null;
     parentCat = category?.parent_id ? cats.find((c) => c.id === category.parent_id) : null;
     shipping = setRes.data?.flat_shipping ?? null;
+    const freeAbove = setRes.data?.free_shipping_above;
+    if (shipping != null && freeAbove != null && Number(p.selling_price) >= Number(freeAbove)) shipping = 0;
     if (p.category_id) {
       const { data: rel } = await supabase
         .from('products')
@@ -43,7 +45,7 @@ if (!p && !debugError) Astro.response.status = 404;
 const off = p && p.mrp > p.selling_price ? Math.round((1 - p.selling_price / p.mrp) * 100) : 0;
 const pageTitle = p ? `${p.name} – Buy Online in India at ${rupees(p.selling_price)} | ${BRAND.name}` : `Product not found | ${BRAND.name}`;
 const metaDesc = p
-  ? snippet(`Buy ${p.name} (SKU ${p.sku}) online at ${rupees(p.selling_price)}${off > 0 ? ` (${off}% off)` : ''}. ${p.short_description || ''} ${p.stock > 0 ? 'In stock, dispatched in 24 hours.' : ''} GST invoice, free shipping above ₹999.`, 160)
+  ? snippet(`Buy ${p.name} (SKU ${p.sku}) online at ${rupees(p.selling_price)}${off > 0 ? ` (${off}% off)` : ''}. ${p.short_description || ''} ${p.stock > 0 ? 'In stock, dispatched in 24 hours.' : ''} GST invoice, free shipping above ₹499.`, 160)
   : BRAND.description;
 const crumbs = [{ name: 'Home', path: '/' }];
 if (parentCat) crumbs.push({ name: parentCat.name, path: `/category/${parentCat.slug}` });
