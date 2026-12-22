@@ -1,5 +1,6 @@
 import { getServiceSupabase } from '../../lib/supabase.js';
 import { sendEmail, orderEmailHtml } from '../../lib/email.js';
+import { orderTrackLink } from '../../lib/tracking.js';
 import { env as cfEnv } from 'cloudflare:workers';
 
 export const prerender = false;
@@ -64,6 +65,7 @@ export async function POST({ request }) {
       city: order.city,
       state: order.state,
       pincode: order.pincode,
+      track_link: orderTrackLink(order),
     });
     await sendEmail({ to: order.email, subject: `Order Confirmed — ${order.order_number}`, html: emailHtml });
     const adminEmail = (cfEnv.ADMIN_NOTIFY_EMAIL || '').trim();

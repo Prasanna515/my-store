@@ -1,5 +1,6 @@
 // Who the shop is — used by the SEO tags and structured data (src/lib/seo.js).
 export const BRAND = {
+  key: 'robo9', // stored in orders.site
   name: 'ROBO9',
   tagline: 'Electronics & automation parts',
   description:

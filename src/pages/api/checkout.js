@@ -1,5 +1,7 @@
 import { getServiceSupabase, getSupabase } from '../../lib/supabase.js';
 import { sendEmail, orderEmailHtml } from '../../lib/email.js';
+import { orderTrackLink } from '../../lib/tracking.js';
+import { BRAND } from '../../lib/brand.js';
 import { env as cfEnv } from 'cloudflare:workers';
 import { findValidCoupon, couponDiscount } from '../../lib/coupons.js';
 
@@ -119,6 +121,7 @@ export async function POST({ request }) {
         payment_method,
         payment_status: payment_method === 'cod' ? 'cod_due' : 'pending',
         user_id,
+        site: BRAND.key,
       })
       .select()
       .single();
@@ -165,6 +168,7 @@ export async function POST({ request }) {
         city: customer.city,
         state: customer.state,
         pincode: customer.pincode,
+        track_link: orderTrackLink(order),
       });
       await sendEmail({ to: customer.email, subject: `Order Confirmed — ${order.order_number}`, html: emailHtml });
       const adminEmail = (cfEnv.ADMIN_NOTIFY_EMAIL || '').trim();
