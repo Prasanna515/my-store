@@ -1,6 +1,7 @@
 import { env as cfEnv } from 'cloudflare:workers';
 import { verifySessionValue, COOKIE } from '../../../lib/admin-auth.js';
 import { getServiceSupabase } from '../../../lib/supabase.js';
+import { saveTracking } from '../../../lib/tracking.js';
 import { createClient, parsePackage, shipBlocker, bookShipment, ShiprocketError } from '../../../lib/shiprocket.js';
 
 export const prerender = false;
@@ -27,8 +28,10 @@ export async function POST({ request, cookies }) {
       if (blocked) return json(400, { error: blocked });
       const pkg = parsePackage(body);
       const pickups = await client.pickupLocations();
-      const pickup = pickups.find((p) => p.name === body.pickup) || pickups[0];
-      if (!pickup) return json(400, { error: 'Add a pickup address in Shiprocket first (Settings > Pickup Addresses).' });
+      // The Shiprocket account also holds suppliers' addresses, so never fall back to just the first one.
+      const wanted = body.pickup || cfEnv.SHIPROCKET_PICKUP;
+      const pickup = pickups.find((p) => p.name === wanted);
+      if (!pickup) return json(400, { error: `The pickup address "${wanted || ''}" was not found in Shiprocket (Settings > Pickup Addresses).` });
       const couriers = await client.couriers({ from: pickup.pincode, to: order.pincode, weight: pkg.weight });
       return json(200, { pickups, pickup: pickup.name, couriers });
     }
@@ -38,7 +41,7 @@ export async function POST({ request, cookies }) {
       if (!courierId || !body.pickup) return json(400, { error: 'Choose a courier first.' });
       const { data: items, error } = await db.from('order_items').select('sku,name,quantity,unit_price,hsn_code').eq('order_id', order.id);
       if (error) throw error;
-      const result = await bookShipment({ db, client, order, items, pickup: body.pickup, pkg: parsePackage(body), courierId });
+      const result = await bookShipment({ db, saveTracking, client, order, items, pickup: body.pickup, pkg: parsePackage(body), courierId });
       return json(200, result);
     }
 

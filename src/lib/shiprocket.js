@@ -124,7 +124,8 @@ async function save(db, orderId, values) {
 
 // Books one parcel. Each finished step is saved, so pressing the button again carries on from
 // where it stopped and never creates a second parcel for the same order.
-export async function bookShipment({ db, client, order, items, pickup, pkg, courierId }) {
+// saveTracking is passed in from tracking.js; it saves the order and emails the customer.
+export async function bookShipment({ db, saveTracking, client, order, items, pickup, pkg, courierId }) {
   const now = Date.now();
   const { error: insErr } = await db.from('shipments').upsert({ order_id: order.id }, { onConflict: 'order_id', ignoreDuplicates: true });
   if (insErr) throw insErr;
@@ -154,11 +155,20 @@ export async function bookShipment({ db, client, order, items, pickup, pkg, cour
       if (!a?.awb_code) throw new ShiprocketError(errorText(d, 'without a tracking number'));
       s = await save(db, order.id, { awb: String(a.awb_code), courier: a.courier_name || '' });
     }
-    const { error } = await db.from('orders').update({ courier: s.courier, tracking_number: s.awb, updated_at: new Date().toISOString() }).eq('id', order.id);
-    if (error) throw error;
+    let email = 'already_sent';
+    if (order.tracking_number !== s.awb) {
+      // Shiprocket's own page follows the parcel whichever courier carries it.
+      ({ email } = await saveTracking(db, order, {
+        order_status: order.order_status,
+        courier: s.courier,
+        tracking_number: s.awb,
+        tracking_url: `https://shiprocket.co/tracking/${encodeURIComponent(s.awb)}`,
+      }));
+    }
 
     // The parcel is booked. A problem in the next two steps is shown, but does not undo it.
     const warnings = [];
+    if (email === 'failed') warnings.push('The tracking email to the customer was not sent.');
     if (!s.pickup_requested) {
       try {
         await client.requestPickup(s.sr_shipment_id);
