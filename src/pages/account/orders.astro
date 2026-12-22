@@ -7,6 +7,21 @@ import Layout from '../../layouts/Layout.astro';
   <div id="orders-root">Loading…</div>
   <script>
     import { getBrowserSupabase } from '../../lib/supabase-browser.js';
+    import { trackingInfo } from '../../lib/couriers.js';
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function trackingHtml(o) {
+      const t = trackingInfo(o);
+      if (!t.tracking_number) return '';
+      return `
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px">
+            <span style="font-size:14px">${esc(t.courier || 'Tracking')}: <b>${esc(t.tracking_number)}</b></span>
+            ${t.url ? `<a class="btn" href="${esc(t.url)}" target="_blank" rel="noopener">${t.direct ? 'Track parcel' : `Open ${esc(t.courier)} tracking`}</a>` : ''}
+          </div>`;
+    }
 
     function rupees(n) {
       return '₹' + Number(n).toLocaleString('en-IN');
@@ -25,7 +40,7 @@ import Layout from '../../layouts/Layout.astro';
 
       const { data: orders, error } = await supabase
         .from('orders')
-        .select('order_number,total,payment_method,payment_status,order_status,tracking_number,created_at')
+        .select('order_number,total,payment_method,payment_status,order_status,courier,tracking_number,tracking_url,created_at')
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -47,8 +62,7 @@ import Layout from '../../layouts/Layout.astro';
           </div>
           <div style="color:var(--muted);font-size:14px;margin-top:4px">
             ${new Date(o.created_at).toLocaleDateString('en-IN')} · ${o.payment_method} (${o.payment_status}) · Status: <b>${o.order_status}</b>
-            ${o.tracking_number ? `<br/>Tracking: ${o.tracking_number}` : ''}
-          </div>
+          </div>${trackingHtml(o)}
         </div>`
         )
         .join('');

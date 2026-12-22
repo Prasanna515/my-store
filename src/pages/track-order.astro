@@ -1,39 +1,81 @@
 ---
 import Layout from '../layouts/Layout.astro';
+const orderNumber = Astro.url.searchParams.get('order') || '';
 ---
 <Layout title="Track Your Order | ROBO9">
   <div style="max-width:420px;margin:0 auto">
     <h1>Track Your Order</h1>
+    <div id="track-result" style="margin-bottom:16px"></div>
     <form id="track-form" style="display:flex;flex-direction:column;gap:10px;background:#fff;padding:20px;border-radius:10px;border:1px solid var(--line)">
-      <input name="order_number" placeholder="Order number, e.g. ORD-1013" required style="padding:10px;border:1px solid var(--line);border-radius:8px" />
-      <input name="phone" placeholder="Phone number used at checkout" required style="padding:10px;border:1px solid var(--line);border-radius:8px" />
+      <input name="order_number" value={orderNumber} placeholder="Order number, e.g. ORD-1013" aria-label="Order number" required style="padding:10px;border:1px solid var(--line);border-radius:8px" />
+      <input name="phone" type="tel" placeholder="Phone number used at checkout" aria-label="Phone number used at checkout" required style="padding:10px;border:1px solid var(--line);border-radius:8px" />
       <button type="submit" class="btn">Track Order</button>
     </form>
-    <div id="track-result" style="margin-top:16px"></div>
   </div>
   <script>
     const form = document.getElementById('track-form');
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const out = document.getElementById('track-result');
-      out.innerHTML = 'Looking up your order…';
-      const fd = new FormData(form);
-      const params = new URLSearchParams({ order_number: fd.get('order_number'), phone: fd.get('phone') });
-      const res = await fetch(`/api/track-order?${params}`);
-      const data = await res.json();
-      if (!res.ok) {
-        out.innerHTML = `<p style="color:#b91c1c">${data.error}</p>`;
-        return;
+    const out = document.getElementById('track-result');
+    const STEPS = [
+      ['placed', 'Order placed'],
+      ['confirmed', 'Confirmed'],
+      ['shipped', 'Shipped'],
+      ['delivered', 'Delivered'],
+    ];
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function stepsHtml(status) {
+      const at = STEPS.findIndex(([key]) => key === status);
+      if (at < 0) return `<p>Status: <b>${esc(status)}</b></p>`; // cancelled, returned
+      return `<ol style="list-style:none;padding:0;margin:14px 0">${STEPS.map(
+        ([, label], i) =>
+          `<li style="padding:4px 0;${i <= at ? 'color:#15803d' : 'color:var(--muted)'}${i === at ? ';font-weight:700' : ''}">${i <= at ? '✓' : '○'} ${label}</li>`
+      ).join('')}</ol>`;
+    }
+
+    function trackingHtml(t) {
+      if (!t.tracking_number) return '<p style="color:var(--muted)">The courier tracking link will show here once your parcel is booked.</p>';
+      return `
+        <div style="background:var(--bg);border-radius:8px;padding:12px;margin-bottom:12px">
+          ${t.courier ? `Courier: <b>${esc(t.courier)}</b><br/>` : ''}Tracking number: <b>${esc(t.tracking_number)}</b>
+        </div>
+        ${t.url ? `<a class="btn" href="${esc(t.url)}" target="_blank" rel="noopener" style="display:block;text-align:center">${t.direct ? `Track on ${esc(t.courier || 'courier website')}` : `Open ${esc(t.courier)} tracking`}</a>` : ''}
+        ${t.url && !t.direct ? '<p style="font-size:14px;color:var(--muted)">Paste the tracking number on that page.</p>' : ''}`;
+    }
+
+    async function show(params) {
+      out.textContent = 'Looking up your order…';
+      try {
+        const res = await fetch(`/api/track-order?${new URLSearchParams(params)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        const o = data.order;
+        out.innerHTML = `
+          <div style="background:#fff;padding:16px;border-radius:10px;border:1px solid var(--line)">
+            <p style="margin-top:0"><b>${esc(o.order_number)}</b> · placed ${new Date(o.created_at).toLocaleDateString('en-IN')} · ₹${Number(o.total).toLocaleString('en-IN')}</p>
+            ${stepsHtml(o.order_status)}
+            ${trackingHtml(o.tracking)}
+          </div>`;
+        return true;
+      } catch (e) {
+        out.innerHTML = `<p style="color:#b91c1c">${esc(e.message || 'Something went wrong. Please try again.')}</p>`;
+        return false;
       }
-      const o = data.order;
-      out.innerHTML = `
-        <div style="background:#fff;padding:16px;border-radius:10px;border:1px solid var(--line)">
-          <p><b>${o.order_number}</b> — placed ${new Date(o.created_at).toLocaleDateString('en-IN')}</p>
-          <p>Total: ₹${Number(o.total).toLocaleString('en-IN')}</p>
-          <p>Payment: ${o.payment_method} (${o.payment_status})</p>
-          <p>Status: <b>${o.order_status}</b></p>
-          ${o.tracking_number ? `<p>Tracking number: ${o.tracking_number}</p>` : ''}
-        </div>`;
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      show({ order_number: fd.get('order_number'), phone: fd.get('phone') });
     });
+
+    // Opened from the link in our email: show the order straight away.
+    const token = new URLSearchParams(location.search).get('t');
+    if (token) {
+      form.style.display = 'none';
+      show({ t: token }).then((ok) => { if (!ok) form.style.display = 'flex'; });
+    }
   </script>
 </Layout>

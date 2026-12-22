@@ -2,9 +2,9 @@ import { env as cfEnv } from 'cloudflare:workers';
 
 // Sends an email via the Resend API. Silently no-ops (and logs) if not
 // configured yet, so a missing email setup never breaks checkout itself.
-export async function sendEmail({ to, subject, html }) {
+export async function sendEmail({ to, subject, html, from: fromOverride }) {
   const apiKey = (cfEnv.RESEND_API_KEY || '').trim();
-  const from = (cfEnv.RESEND_FROM_EMAIL || 'onboarding@resend.dev').trim();
+  const from = (fromOverride || cfEnv.RESEND_FROM_EMAIL || 'onboarding@resend.dev').trim();
   if (!apiKey) {
     console.log('RESEND_API_KEY not set — skipping email send.');
     return { skipped: true };
@@ -29,7 +29,7 @@ export async function sendEmail({ to, subject, html }) {
 
 export function orderEmailHtml({
   order_number, customer_name, items, subtotal, shipping_charge, cod_fee, total, discount, coupon_code,
-  payment_method, address_line, city, state, pincode,
+  payment_method, address_line, city, state, pincode, track_link,
 }) {
   const rupees = (n) => '₹' + Number(n).toLocaleString('en-IN');
   const rows = (items || [])
@@ -67,7 +67,11 @@ export function orderEmailHtml({
       <b>Total: ${rupees(total)}</b>
     </p>
     <p><b>Delivery address:</b><br/>${address_line}, ${city}, ${state} - ${pincode}</p>
-    <p style="color:#6b7280;font-size:13px">You can track this order anytime on our website using your order number and phone number.</p>
+    <p style="color:#6b7280;font-size:13px">${
+      track_link
+        ? `<a href="${track_link}">Track this order</a> on our website any time. We will email you the courier tracking number when it ships.`
+        : 'You can track this order anytime on our website using your order number and phone number.'
+    }</p>
     <p style="color:#6b7280;font-size:13px">— ROBO9</p>
   </div>`;
 }
