@@ -4,7 +4,27 @@ const BASE = 'https://apiv2.shiprocket.in/v1/external';
 const TOKEN_MS = 8 * 24 * 60 * 60 * 1000; // Shiprocket tokens last 10 days
 const LOCK_MS = 2 * 60 * 1000;
 
-let cached = null; // { email, token, until }
+const RETRY_MS = 30 * 60 * 1000;
+
+// Shiprocket blocks the API user after too many logins, so one login is shared by every
+// Worker instance through a named cache (not reachable from the web), and a failed login
+// is remembered for a while instead of being repeated on each click.
+let memory = null; // { email, token, until } or { email, error, until }
+const CACHE_KEY = 'https://shiprocket.internal/session';
+
+const cacheStore = {
+  async get() {
+    if (memory) return memory;
+    const hit = await (await caches.open('shiprocket')).match(CACHE_KEY).catch(() => null);
+    return hit ? hit.json() : null;
+  },
+  async set(session) {
+    memory = session;
+    const seconds = Math.floor((session.until - Date.now()) / 1000);
+    const res = new Response(JSON.stringify(session), { headers: { 'Cache-Control': `max-age=${seconds}` } });
+    await (await caches.open('shiprocket')).put(CACHE_KEY, res).catch(() => {});
+  },
+};
 
 export class ShiprocketError extends Error {}
 
@@ -14,7 +34,7 @@ function errorText(data, status) {
   return [data?.message, details, awb].filter((s) => typeof s === 'string' && s).join(' ') || `Shiprocket answered with error ${status}.`;
 }
 
-export function createClient({ email, password, fetchFn = fetch }) {
+export function createClient({ email, password, fetchFn = (...a) => fetch(...a), store = cacheStore }) {
   if (!email || !password) {
     throw new ShiprocketError('Shiprocket is not connected yet. Add SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD as Secrets in Cloudflare > Settings > Variables and Secrets.');
   }
@@ -26,21 +46,30 @@ export function createClient({ email, password, fetchFn = fetch }) {
       body: JSON.stringify({ email, password }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.token) throw new ShiprocketError('Shiprocket login failed: ' + errorText(data, res.status));
-    cached = { email, token: data.token, until: Date.now() + TOKEN_MS };
+    if (!res.ok || !data.token) {
+      const error = 'Shiprocket login failed: ' + errorText(data, res.status);
+      await store.set({ email, error, until: Date.now() + RETRY_MS });
+      throw new ShiprocketError(error);
+    }
+    await store.set({ email, token: data.token, until: Date.now() + TOKEN_MS });
+    return data.token;
+  }
+
+  async function getToken() {
+    const s = await store.get();
+    if (!s || s.email !== email || s.until < Date.now()) return login();
+    if (s.error) throw new ShiprocketError(`${s.error} The next try is possible after ${Math.ceil((s.until - Date.now()) / 60000)} minutes.`);
+    return s.token;
   }
 
   async function call(method, path, body, retried = false) {
-    if (!cached || cached.email !== email || cached.until < Date.now()) await login();
+    const token = retried ? await login() : await getToken();
     const res = await fetchFn(BASE + path, {
       method,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cached.token}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (res.status === 401 && !retried) {
-      cached = null;
-      return call(method, path, body, true);
-    }
+    if (res.status === 401 && !retried) return call(method, path, body, true);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new ShiprocketError(errorText(data, res.status));
     return data;
@@ -111,7 +140,7 @@ export function orderPayload(order, items, pickup, pkg) {
     payment_method: 'Prepaid',
     shipping_charges: Number(order.shipping_charge) || 0,
     total_discount: Number(order.discount) || 0,
-    sub_total: Number(order.subtotal) - (Number(order.discount) || 0),
+    sub_total: Number(order.subtotal), // Shiprocket takes total_discount off this itself
     ...pkg,
   };
 }
@@ -171,7 +200,10 @@ export async function bookShipment({ db, saveTracking, client, order, items, pic
     if (email === 'failed') warnings.push('The tracking email to the customer was not sent.');
     if (!s.pickup_requested) {
       try {
-        await client.requestPickup(s.sr_shipment_id);
+        // Some couriers are scheduled as soon as the AWB is assigned; that counts as done.
+        await client.requestPickup(s.sr_shipment_id).catch((e) => {
+          if (!/already/i.test(e.message)) throw e;
+        });
         s = await save(db, order.id, { pickup_requested: true });
       } catch (e) {
         warnings.push('Pickup was not scheduled: ' + e.message);
