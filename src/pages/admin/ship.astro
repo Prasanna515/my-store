@@ -66,14 +66,12 @@ const unfinished = shipment?.awb && (!shipment.label_url || !shipment.pickup_req
     const pickup = form.elements.pickup;
 
     const send = async (extra) => {
-      const f = form.elements;
       const res = await fetch('/api/admin/shiprocket', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           order_id: Number(form.dataset.order),
-          weight: f.weight.value, length: f.length.value, breadth: f.breadth.value, height: f.height.value,
-          pickup: pickup.value,
+          ...Object.fromEntries(new FormData(form)), // weight, length, breadth, height, pickup
           ...extra,
         }),
       });
