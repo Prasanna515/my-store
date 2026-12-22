@@ -9,7 +9,7 @@ const RETRY_MS = 30 * 60 * 1000;
 // Shiprocket blocks the API user after too many logins, so one login is shared by every
 // Worker instance through a named cache (not reachable from the web), and a failed login
 // is remembered for a while instead of being repeated on each click.
-let memory = null; // { email, token, until } or { email, error, until }
+let memory = null; // { id, token, until } or { id, error, until }
 const CACHE_KEY = 'https://shiprocket.internal/session';
 
 const cacheStore = {
@@ -39,6 +39,16 @@ export function createClient({ email, password, fetchFn = (...a) => fetch(...a),
     throw new ShiprocketError('Shiprocket is not connected yet. Add SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD as Secrets in Cloudflare > Settings > Variables and Secrets.');
   }
 
+  // Ties a saved session to this exact login, so a new password is tried at once.
+  let id;
+  async function sessionId() {
+    if (!id) {
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${email}\n${password}`));
+      id = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    return id;
+  }
+
   async function login() {
     const res = await fetchFn(`${BASE}/auth/login`, {
       method: 'POST',
@@ -48,16 +58,16 @@ export function createClient({ email, password, fetchFn = (...a) => fetch(...a),
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.token) {
       const error = 'Shiprocket login failed: ' + errorText(data, res.status);
-      await store.set({ email, error, until: Date.now() + RETRY_MS });
+      await store.set({ id: await sessionId(), error, until: Date.now() + RETRY_MS });
       throw new ShiprocketError(error);
     }
-    await store.set({ email, token: data.token, until: Date.now() + TOKEN_MS });
+    await store.set({ id: await sessionId(), token: data.token, until: Date.now() + TOKEN_MS });
     return data.token;
   }
 
   async function getToken() {
     const s = await store.get();
-    if (!s || s.email !== email || s.until < Date.now()) return login();
+    if (!s || s.id !== (await sessionId()) || s.until < Date.now()) return login();
     if (s.error) throw new ShiprocketError(`${s.error} The next try is possible after ${Math.ceil((s.until - Date.now()) / 60000)} minutes.`);
     return s.token;
   }
