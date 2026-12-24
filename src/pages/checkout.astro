@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import { getSupabase } from '../lib/supabase.js';
 import { env as cfEnv } from 'cloudflare:workers';
 
-let settings = { cod_enabled: false, flat_shipping: 60, cod_fee: 0, free_shipping_above: null };
+let settings = { cod_enabled: false, flat_shipping: 80, cod_fee: 0, free_shipping_above: null };
 try {
   const supabase = getSupabase();
   const { data } = await supabase.from('settings').select('*').eq('id', 1).single();
@@ -21,7 +21,7 @@ try {
 
   <form
     id="checkout-form"
-    data-flat-shipping={Number(settings.flat_shipping ?? 60)}
+    data-flat-shipping={Number(settings.flat_shipping ?? 80)}
     data-cod-fee={Number(settings.cod_fee ?? 0)}
     data-free-shipping-above={settings.free_shipping_above != null ? Number(settings.free_shipping_above) : ''}
     style="max-width:520px;display:flex;flex-direction:column;gap:10px;background:#fff;padding:20px;border-radius:10px;border:1px solid var(--line)"
