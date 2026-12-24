@@ -18,6 +18,13 @@ try {
   if (catErr) throw catErr;
   cats = catData ?? [];
   current = cats.find((c) => c.slug === slug) || null;
+  // Partner categories (ids above 1000) with no products are not linked, same as in the menu.
+  if (current && current.id > 1000) {
+    const { data: used, error: usedErr } = await supabase.from('store_products').select('category_id').eq('partner', true);
+    if (usedErr) throw usedErr;
+    const live = new Set((used ?? []).map((p) => p.category_id));
+    cats = cats.filter((c) => c.id < 1000 || !c.parent_id || c.id === current.id || live.has(c.id));
+  }
   if (current) {
     parent = current.parent_id ? cats.find((c) => c.id === current.parent_id) : null;
     children = cats.filter((c) => c.parent_id === current.id);
