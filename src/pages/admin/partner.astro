@@ -1,102 +1,111 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { verifySessionValue, COOKIE } from '../../lib/admin-auth.js';
-import { getServiceSupabase, rupees } from '../../lib/supabase.js';
+import { getServiceSupabase } from '../../lib/supabase.js';
+import { supplierLink } from '../../lib/partner.js';
 
 const authed = await verifySessionValue(Astro.cookies.get(COOKIE)?.value).catch(() => false);
 if (!authed) return Astro.redirect('/admin/login');
 
 const db = getServiceSupabase();
-const [{ data: items }, { data: cats }, { data: log }] = await Promise.all([
+const [{ data: items }, { data: cats }] = await Promise.all([
   db.from('partner_products').select('*').order('category_id').order('name'),
   db.from('store_categories').select('id,name,parent_id').order('id', { ascending: false }),
-  db.from('partner_sync_log').select('*').order('id', { ascending: false }).limit(1),
 ]);
-const last = log?.[0];
 const when = (d) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+const old = (d) => Date.now() - new Date(d).getTime() > 48 * 3600 * 1000;
 const catName = (id) => cats?.find((c) => c.id === id)?.name || '';
 ---
 <Layout title="Partner products | Admin">
   <p><a href="/admin">← Admin</a></p>
   <h1>Partner products (Zbotic)</h1>
-  <p class="muted">
-    Price and stock are copied from zbotic.in twice a day.
-    {last ? ` Last update: ${when(last.ran_at)}, ${last.ok ? `${last.changed} changed` : 'failed'}.` : ' No update has run yet.'}
-    <button id="sync-btn" class="btn">Update now</button>
-  </p>
-  {last && !last.ok && <p class="warn">{last.error}</p>}
 
-  <form id="add-form" class="box">
-    <label>Zbotic SKUs, up to 10 at a time<textarea name="skus" rows="2" placeholder="AI0193, AI0056" required></textarea></label>
-    <label>Category
-      <select name="category_id" required>{cats?.map((c) => <option value={c.id}>{c.name}</option>)}</select>
-    </label>
-    <button type="submit" class="btn">Add products</button>
+  <h2>Daily check</h2>
+  <p class="muted">Press a SKU to open it on zbotic.in. Correct the price and stock here, then press Save. A product not checked for 48 hours shows as out of stock.</p>
+  <form id="check-form">
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>SKU</th><th>Product</th><th>Price ₹ (with GST)</th><th>Stock</th><th>Show</th><th>Last checked</th></tr></thead>
+        <tbody>
+          {items?.map((p) => (
+            <tr data-id={p.id} data-sku={p.sku}>
+              <td><a href={supplierLink(p)} target="_blank" rel="noopener">{p.sku}</a></td>
+              <td><a href={`/product/${p.slug}`}>{p.name}</a><br /><small class="muted">{catName(p.category_id)}</small>{!p.image_url && <small class="warn"> No picture</small>}</td>
+              <td><input class="price" type="number" step="0.01" min="0.01" value={p.selling_price} aria-label={`Price of ${p.sku}`} required /></td>
+              <td><input class="stock" type="number" step="1" min="0" value={p.stock} aria-label={`Stock of ${p.sku}`} required /></td>
+              <td><input class="active" type="checkbox" checked={p.active} aria-label={`Show ${p.sku}`} /></td>
+              <td class={old(p.checked_at) ? 'warn' : ''}>{when(p.checked_at)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    {items?.length ? <button type="submit" class="btn" style="margin-top:12px">Save, all checked</button> : <p>No products yet.</p>}
+    <p id="check-msg" role="status"></p>
   </form>
-  <pre id="msg" role="status"></pre>
 
-  <div style="overflow-x:auto">
-    <table>
-      <thead><tr><th>SKU</th><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Show</th></tr></thead>
-      <tbody>
-        {items?.map((p) => (
-          <tr>
-            <td><a href={p.supplier_url} target="_blank" rel="noopener">{p.sku}</a></td>
-            <td><a href={`/product/${p.slug}`}>{p.name}</a>{!p.image_url && <span class="warn"> No picture</span>}</td>
-            <td>{catName(p.category_id)}</td>
-            <td>{rupees(p.selling_price)}</td>
-            <td>{p.stock}</td>
-            <td><input type="checkbox" class="active-box" data-id={p.id} checked={p.active} aria-label={`Show ${p.name}`} /></td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
+  <h2>Add or change a product</h2>
+  <p class="muted">Use the SKU, name and price shown on zbotic.in. To change a product, enter its SKU again with all its details.</p>
+  <form id="add-form" class="box">
+    <label>Zbotic SKU<input name="sku" placeholder="AI0193" required /></label>
+    <label>Name<input name="name" required /></label>
+    <label>Category<select name="category_id" required>{cats?.map((c) => <option value={c.id}>{c.name}</option>)}</select></label>
+    <label>Price ₹ (with GST)<input name="selling_price" type="number" step="0.01" min="0.01" required /></label>
+    <label>GST<select name="gst_rate"><option>18</option><option>5</option><option>12</option><option>28</option><option>0</option></select></label>
+    <label>Stock<input name="stock" type="number" step="1" min="0" required /></label>
+    <label>Brand (optional)<input name="brand" /></label>
+    <label>zbotic.in link (optional)<input name="supplier_url" type="url" /></label>
+    <label class="wide">Short description<textarea name="short_description" rows="2"></textarea></label>
+    <label class="wide">Specifications<textarea name="specifications" rows="5"></textarea></label>
+    <label class="wide">Picture (JPG, PNG or WebP)<input name="picture" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+    <button type="submit" class="btn">Save product</button>
+    <p id="add-msg" role="status"></p>
+  </form>
 </Layout>
 
 <style>
   .muted { color: var(--muted); }
   .warn { color: #b91c1c; }
-  .box { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px; max-width: 520px; display: grid; gap: 10px; }
-  .box textarea, .box select { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
-  pre { white-space: pre-wrap; font: inherit; }
+  .box { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px; max-width: 720px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .wide { grid-column: 1 / -1; }
+  .box input, .box textarea, .box select { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
   table { width: 100%; border-collapse: collapse; background: #fff; }
   th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  td input[type='number'] { width: 100px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; }
 </style>
 
 <script>
-  const msg = document.getElementById('msg');
-  const send = async (body) => {
-    const res = await fetch('/api/admin/partner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Something went wrong.');
-    return data;
-  };
-  const run = async (btn, text, work) => {
-    btn.disabled = true;
-    msg.textContent = text;
-    try { msg.textContent = await work(); } catch (e) { msg.textContent = e.message; }
-    btn.disabled = false;
-  };
-  const form = document.getElementById('add-form');
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    run(form.querySelector('button'), 'Adding…', async () => {
-      const d = await send({ action: 'add', ...Object.fromEntries(new FormData(form)) });
-      return d.results.join('\n') + '\nReload the page to see them in the list.';
-    });
-  });
-  const syncBtn = document.getElementById('sync-btn');
-  syncBtn.addEventListener('click', () => run(syncBtn, 'Updating…', async () => `Updated. ${(await send({ action: 'sync' })).changed} changed. Reload the page to see them.`));
-  document.querySelectorAll('.active-box').forEach((box) =>
-    box.addEventListener('change', async () => {
+  const wire = (id, msgId, busy, work) => {
+    const form = document.getElementById(id);
+    const msg = document.getElementById(msgId);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = form.querySelector('button[type=submit]');
+      btn.disabled = true;
+      msg.textContent = busy;
       try {
-        await send({ action: 'active', id: Number(box.dataset.id), active: box.checked });
-        msg.textContent = 'Saved';
-      } catch (e) {
-        box.checked = !box.checked;
-        msg.textContent = e.message;
+        const res = await fetch('/api/admin/partner', { method: 'POST', ...work(form) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+        location.reload();
+      } catch (err) {
+        msg.textContent = err.message;
+        btn.disabled = false;
       }
-    })
-  );
+    });
+  };
+  wire('check-form', 'check-msg', 'Saving…', (form) => ({
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'check',
+      rows: [...form.querySelectorAll('tr[data-id]')].map((tr) => ({
+        id: Number(tr.dataset.id),
+        sku: tr.dataset.sku,
+        price: tr.querySelector('.price').value,
+        stock: tr.querySelector('.stock').value,
+        active: tr.querySelector('.active').checked,
+      })),
+    }),
+  }));
+  wire('add-form', 'add-msg', 'Saving…', (form) => ({ body: new FormData(form) }));
 </script>

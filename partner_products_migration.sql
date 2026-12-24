@@ -36,37 +36,27 @@ create table if not exists public.partner_products (
   specifications text,
   datasheet_url text,
   active boolean not null default true,           -- staff switch in /admin/partner
-  checked_at timestamptz not null default now(),  -- last time the partner's site confirmed price and stock
+  checked_at timestamptz not null default now(),  -- last time staff confirmed price and stock
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
-create table if not exists public.partner_sync_log (
-  id bigint generated always as identity primary key,
-  ran_at timestamptz not null default now(),
-  ok boolean not null,
-  changed integer,
-  details jsonb,
-  error text
-);
-
 alter table public.partner_categories enable row level security;
 alter table public.partner_products enable row level security;
-alter table public.partner_sync_log enable row level security;
 drop policy if exists "public read partner categories" on public.partner_categories;
 create policy "public read partner categories" on public.partner_categories for select using (true);
 drop policy if exists "public read active partner products" on public.partner_products;
 create policy "public read active partner products" on public.partner_products for select using (active);
 
-revoke all on public.partner_categories, public.partner_products, public.partner_sync_log from anon, authenticated;
+revoke all on public.partner_categories, public.partner_products from anon, authenticated;
 grant select on public.partner_categories to anon, authenticated;
 -- Everything except supplier_url.
 grant select (id, sku, name, slug, category_id, brand, selling_price, gst_rate, hsn_code, stock, weight_grams, image_url,
   short_description, specifications, datasheet_url, active, checked_at, created_at, updated_at)
   on public.partner_products to anon, authenticated;
-grant all on public.partner_categories, public.partner_products, public.partner_sync_log to service_role;
+grant all on public.partner_categories, public.partner_products to service_role;
 
--- Not checked for 48 hours = treated as out of stock, so a broken update never sells old stock.
+-- Not checked for 48 hours = treated as out of stock, so a missed daily check never sells old stock.
 create or replace view public.store_products with (security_invoker = true) as
   select id, sku, name, slug, category_id, brand, mrp, selling_price, gst_rate, hsn_code, stock, weight_grams, image_url,
          short_description, specifications, datasheet_url, active, created_at, updated_at, false as partner
@@ -115,59 +105,3 @@ begin
   update orders set stock_deducted = true, updated_at = now() where id = p_order_id;
   return true;
 end $function$;
-
--- Reads price and stock of the listed SKUs from the partner's public product list, 50 per request.
--- An answer that is an error, or misses more than half of the SKUs, changes nothing in that group.
-create or replace function public.sync_partner_products()
- returns integer language plpgsql security definer set search_path to 'public', 'extensions'
-as $function$
-declare
-  grp record; r extensions.http_response; data jsonb; n integer; total integer := 0; got integer; notes jsonb := '[]';
-begin
-  perform extensions.http_set_curlopt('CURLOPT_TIMEOUT', '30');
-  for grp in
-    select array_agg(sku order by sku) skus from (select sku, (row_number() over (order by sku) - 1) / 50 g from partner_products) s group by g order by g
-  loop
-    begin
-      r := extensions.http(('GET',
-        'https://zbotic.in/wp-json/wc/store/v1/products?per_page=100&sku=' || array_to_string(grp.skus, ','),
-        array[extensions.http_header('User-Agent', 'stock-sync/1.0')], null, null)::extensions.http_request);
-      if r.status <> 200 then raise exception 'HTTP %: %', r.status, left(r.content, 200); end if;
-      data := r.content::jsonb;
-      select count(distinct x->>'sku') into got from jsonb_array_elements(data) x where x->>'sku' = any (grp.skus);
-      if got * 2 < cardinality(grp.skus) then raise exception 'only % of % SKUs came back', got, cardinality(grp.skus); end if;
-
-      with src as (
-        select distinct on (x->>'sku') x->>'sku' sku,
-               round((x->'prices'->>'price')::numeric / 100, 2) price,
-               case when (x->>'is_in_stock')::boolean and (x->>'is_purchasable')::boolean and x->>'type' = 'simple'
-                      and not coalesce((x->>'is_on_backorder')::boolean, false)
-                    then least(greatest(coalesce((x->'add_to_cart'->>'maximum')::int, 1), 0), 20) else 0 end stock
-          from jsonb_array_elements(data) x order by x->>'sku'
-      ), want as (
-        select p.id, coalesce(nullif(s.price, 0), p.selling_price) price,
-               case when s.price > 0 then s.stock else 0 end stock   -- gone from their site = out of stock
-          from partner_products p left join src s using (sku) where p.sku = any (grp.skus)
-      ), upd as (
-        update partner_products p
-           set selling_price = w.price, stock = w.stock, checked_at = now(),
-               updated_at = case when p.selling_price <> w.price or p.stock <> w.stock then now() else p.updated_at end
-          from want w, partner_products old
-         where p.id = w.id and old.id = p.id
-        returning old.selling_price <> w.price or old.stock <> w.stock as changed
-      )
-      select count(*) filter (where changed) into n from upd;
-      total := total + n;
-    exception when others then
-      notes := notes || to_jsonb(sqlerrm);
-    end;
-  end loop;
-  insert into partner_sync_log (ok, changed, error)
-    values (notes = '[]', total, case when notes = '[]' then null else notes::text end);
-  return case when notes = '[]' then total else -1 end;
-end $function$;
-revoke all on function public.sync_partner_products() from public, anon, authenticated;
-grant execute on function public.sync_partner_products() to service_role;
-
--- Twice a day, 06:10 and 18:10 India time.
-select cron.schedule('partner-sync', '40 0,12 * * *', 'select public.sync_partner_products()');
