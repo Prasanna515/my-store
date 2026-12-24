@@ -19,7 +19,7 @@ const base = siteUrl(Astro.url);
 
 try {
   const supabase = getSupabase();
-  const { data: catData, error: catErr } = await supabase.from('categories').select('*').order('sort_order');
+  const { data: catData, error: catErr } = await supabase.from('store_categories').select('*').order('sort_order');
   if (catErr) throw catErr;
   cats = catData ?? [];
   parents = cats.filter((c) => !c.parent_id);
@@ -28,7 +28,7 @@ try {
   if (current && !q) return Astro.redirect(`/category/${current.slug}`, 301);
   const ids = current ? [current.id, ...cats.filter((c) => c.parent_id === current.id).map((c) => c.id)] : null;
 
-  let query = supabase.from('products').select('id,slug,name,sku,mrp,selling_price,stock,image_url').order('name').limit(60);
+  let query = supabase.from('store_products').select('id,slug,name,sku,mrp,selling_price,stock,image_url,partner').order('name').limit(60);
   if (ids) query = query.in('category_id', ids);
   if (q) query = query.or(`name.ilike.%${q}%,sku.ilike.%${q}%,brand.ilike.%${q}%`);
   const { data, error: prodErr } = await query;
@@ -37,7 +37,7 @@ try {
 
   if (!current && !q) {
     // How many active parts sit under each top-level category, for the category cards.
-    const { data: rows } = await supabase.from('products').select('category_id').eq('active', true);
+    const { data: rows } = await supabase.from('store_products').select('category_id,image_url').eq('active', true);
     const perCat = {};
     (rows ?? []).forEach((r) => { perCat[r.category_id] = (perCat[r.category_id] || 0) + 1; });
     totalParts = Math.floor((rows ?? []).length / 10) * 10;
@@ -46,7 +46,7 @@ try {
         const kids = cats.filter((c) => c.parent_id === p.id);
         const count = [p, ...kids].reduce((n, c) => n + (perCat[c.id] || 0), 0);
         const subs = kids.filter((k) => perCat[k.id]).slice(0, 4).map((k) => k.name);
-        return { ...p, count, subs, image: CATEGORY_IMAGES[p.slug] };
+        return { ...p, count, subs, image: CATEGORY_IMAGES[p.slug] ? img(CATEGORY_IMAGES[p.slug]) : (rows ?? []).find((r) => r.image_url && (r.category_id === p.id || kids.some((k) => k.id === r.category_id)))?.image_url };
       })
       .filter((t) => t.count > 0)
       .sort((a, b) => tileRank(a.slug) - tileRank(b.slug));
@@ -118,7 +118,7 @@ const TRUST_ICONS = {
       <div class="cat-cards">
         {tiles.map((c) => (
           <a class="cat-card" href={`/category/${c.slug}`}>
-            <span class="cat-pic">{c.image && <img src={img(c.image)} alt={c.name} width="200" height="200" loading="lazy" />}</span>
+            <span class="cat-pic">{c.image && <img src={c.image} alt={c.name} width="200" height="200" loading="lazy" />}</span>
             <span class="cat-body">
               <b>{c.name}</b>
               <small>{c.count} parts</small>
@@ -141,7 +141,7 @@ const TRUST_ICONS = {
   )}
   <div class="chips">
     <a class={`chip ${!current ? 'on' : ''}`} href="/">All</a>
-    {parents.map((c) => <a class={`chip ${current?.id === c.id ? 'on' : ''}`} href={`/category/${c.slug}`}>{c.name}</a>)}
+    {parents.filter((c) => c.id < 1000 || tiles.some((t) => t.id === c.id)).map((c) => <a class={`chip ${current?.id === c.id ? 'on' : ''}`} href={`/category/${c.slug}`}>{c.name}</a>)}
   </div>
   {q && <p>Results for <b>{q}</b>: {products.length} found</p>}
   <ProductGrid products={products} />

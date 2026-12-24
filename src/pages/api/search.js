@@ -14,7 +14,7 @@ export async function GET({ url }) {
 
     const supabase = getSupabase();
     const { data, error } = await supabase
-      .from('products')
+      .from('store_products')
       .select('slug,name,sku,selling_price,image_url,stock')
       .eq('active', true)
       .or(`name.ilike.%${safe}%,sku.ilike.%${safe}%,brand.ilike.%${safe}%`)

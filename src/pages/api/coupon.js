@@ -11,7 +11,8 @@ function json(status, obj) {
 // again in /api/checkout from database prices, so nothing here is trusted later.
 export async function POST({ request }) {
   try {
-    const { code, subtotal } = (await request.json()) || {};
+    const { code, subtotal, partner_only } = (await request.json()) || {};
+    if (partner_only) return json(400, { error: 'Coupons cannot be used on partner warehouse items.' });
     const sub = Math.max(0, Number(subtotal) || 0);
     const { coupon, error } = await findValidCoupon(getServiceSupabase(), code, sub);
     if (error) return json(400, { error });

@@ -8,9 +8,9 @@ const { products = [], emptyText = 'No products found.' } = Astro.props;
     <div class="grid">
       {products.map((p) => (
         <div class="card" data-product-id={p.id}>
-          <button type="button" class="wishlist-heart" data-product-id={p.id} aria-label="Add to wishlist">
+          {!p.partner && <button type="button" class="wishlist-heart" data-product-id={p.id} aria-label="Add to wishlist">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 21s-7.5-4.6-10-9.3C.5 8 2 4 6 4c2.3 0 3.8 1.3 4.5 2.3C11.2 5.3 12.7 4 15 4c4 0 5.5 4 4 7.7C19.5 16.4 12 21 12 21z"/></svg>
-          </button>
+          </button>}
           <a class="card-link" href={`/product/${p.slug}`}>
             <div class="img">{p.image_url && <img src={p.image_url} alt={p.name} loading="lazy" />}</div>
             <div class="name">{p.name}</div>
@@ -20,7 +20,7 @@ const { products = [], emptyText = 'No products found.' } = Astro.props;
           {p.stock > 0 && (
             <div
               class="card-cart-row"
-              data-product={JSON.stringify({ product_id: p.id, sku: p.sku, name: p.name, price: p.selling_price, image_url: p.image_url })}
+              data-product={JSON.stringify({ product_id: p.id, sku: p.sku, name: p.name, price: p.selling_price, image_url: p.image_url, partner: !!p.partner })}
             >
               <input type="number" inputmode="numeric" pattern="[0-9]*" class="card-qty" value="1" min="1" max={p.stock} />
               <button type="button" class="card-add-btn">Add</button>

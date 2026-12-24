@@ -39,6 +39,8 @@ const statuses = ['placed', 'confirmed', 'shipped', 'delivered', 'cancelled', 'r
     <button type="submit" class="btn">Save Settings</button>
   </form>
 
+  <p style="margin-top:24px"><a href="/admin/partner" style="color:var(--brand);font-weight:600">Partner products (Zbotic) →</a></p>
+
   <h2 style="margin-top:32px">Upload Product Photos</h2>
   <div style="background:#fff;padding:16px;border-radius:10px;border:1px solid var(--line);max-width:520px">
     <p style="color:var(--muted);font-size:14px;margin-top:0">
@@ -351,7 +353,7 @@ const statuses = ['placed', 'confirmed', 'shipped', 'delivered', 'cancelled', 'r
             const res = await fetch(`/api/admin/order-details?order_id=${id}`);
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Failed to load.');
-            const { order: ord, items } = data;
+            const { order: ord, items, partner_message } = data;
             const itemsHtml = items
               .map(
                 (it) => `<tr>
@@ -394,6 +396,7 @@ const statuses = ['placed', 'confirmed', 'shipped', 'delivered', 'cancelled', 'r
                 </thead>
                 <tbody>${itemsHtml}</tbody>
               </table>
+              ${partner_message ? `<p style="margin:12px 0 4px"><strong>Zbotic ships the AI… items. Copy and send:</strong></p><textarea readonly rows="12" style="width:100%;max-width:560px;font:inherit;padding:8px">${escapeHtml(partner_message)}</textarea>` : ''}
             `;
             row.dataset.loaded = '1';
           } catch (e) {
