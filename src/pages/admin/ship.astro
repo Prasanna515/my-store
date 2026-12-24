@@ -11,6 +11,7 @@ const id = Number(Astro.url.searchParams.get('order'));
 const db = getServiceSupabase();
 const { data: order } = id ? await db.from('orders').select('*').eq('id', id).single() : { data: null };
 const { data: shipment } = order ? await db.from('shipments').select('*').eq('order_id', id).maybeSingle() : { data: null };
+const { data: theirs } = order ? await db.from('order_items').select('sku,name,quantity').eq('order_id', id).not('partner_product_id', 'is', null) : { data: [] };
 const blocked = order ? shipBlocker(order) : 'Order not found.';
 const unfinished = shipment?.awb && (!shipment.label_url || !shipment.pickup_requested || !order.tracking_number);
 ---
@@ -23,6 +24,10 @@ const unfinished = shipment?.awb && (!shipment.label_url || !shipment.pickup_req
       {order.customer_name}, {order.phone}<br />
       {order.address_line}, {order.city}, {order.state} - {order.pincode}
     </p>
+  )}
+
+  {theirs?.length > 0 && (
+    <p class="ship-box">Zbotic ships these, so leave them out of this parcel: {theirs.map((i) => `${i.sku} × ${i.quantity}`).join(', ')}</p>
   )}
 
   {shipment?.awb && (

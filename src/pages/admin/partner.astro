@@ -1,0 +1,102 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { verifySessionValue, COOKIE } from '../../lib/admin-auth.js';
+import { getServiceSupabase, rupees } from '../../lib/supabase.js';
+
+const authed = await verifySessionValue(Astro.cookies.get(COOKIE)?.value).catch(() => false);
+if (!authed) return Astro.redirect('/admin/login');
+
+const db = getServiceSupabase();
+const [{ data: items }, { data: cats }, { data: log }] = await Promise.all([
+  db.from('partner_products').select('*').order('category_id').order('name'),
+  db.from('store_categories').select('id,name,parent_id').order('id', { ascending: false }),
+  db.from('partner_sync_log').select('*').order('id', { ascending: false }).limit(1),
+]);
+const last = log?.[0];
+const when = (d) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+const catName = (id) => cats?.find((c) => c.id === id)?.name || '';
+---
+<Layout title="Partner products | Admin">
+  <p><a href="/admin">← Admin</a></p>
+  <h1>Partner products (Zbotic)</h1>
+  <p class="muted">
+    Price and stock are copied from zbotic.in twice a day.
+    {last ? ` Last update: ${when(last.ran_at)}, ${last.ok ? `${last.changed} changed` : 'failed'}.` : ' No update has run yet.'}
+    <button id="sync-btn" class="btn">Update now</button>
+  </p>
+  {last && !last.ok && <p class="warn">{last.error}</p>}
+
+  <form id="add-form" class="box">
+    <label>Zbotic SKUs, up to 10 at a time<textarea name="skus" rows="2" placeholder="AI0193, AI0056" required></textarea></label>
+    <label>Category
+      <select name="category_id" required>{cats?.map((c) => <option value={c.id}>{c.name}</option>)}</select>
+    </label>
+    <button type="submit" class="btn">Add products</button>
+  </form>
+  <pre id="msg" role="status"></pre>
+
+  <div style="overflow-x:auto">
+    <table>
+      <thead><tr><th>SKU</th><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Show</th></tr></thead>
+      <tbody>
+        {items?.map((p) => (
+          <tr>
+            <td><a href={p.supplier_url} target="_blank" rel="noopener">{p.sku}</a></td>
+            <td><a href={`/product/${p.slug}`}>{p.name}</a>{!p.image_url && <span class="warn"> No picture</span>}</td>
+            <td>{catName(p.category_id)}</td>
+            <td>{rupees(p.selling_price)}</td>
+            <td>{p.stock}</td>
+            <td><input type="checkbox" class="active-box" data-id={p.id} checked={p.active} aria-label={`Show ${p.name}`} /></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Layout>
+
+<style>
+  .muted { color: var(--muted); }
+  .warn { color: #b91c1c; }
+  .box { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px; max-width: 520px; display: grid; gap: 10px; }
+  .box textarea, .box select { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  pre { white-space: pre-wrap; font: inherit; }
+  table { width: 100%; border-collapse: collapse; background: #fff; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); font-size: 14px; }
+</style>
+
+<script>
+  const msg = document.getElementById('msg');
+  const send = async (body) => {
+    const res = await fetch('/api/admin/partner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+    return data;
+  };
+  const run = async (btn, text, work) => {
+    btn.disabled = true;
+    msg.textContent = text;
+    try { msg.textContent = await work(); } catch (e) { msg.textContent = e.message; }
+    btn.disabled = false;
+  };
+  const form = document.getElementById('add-form');
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    run(form.querySelector('button'), 'Adding…', async () => {
+      const d = await send({ action: 'add', ...Object.fromEntries(new FormData(form)) });
+      return d.results.join('\n') + '\nReload the page to see them in the list.';
+    });
+  });
+  const syncBtn = document.getElementById('sync-btn');
+  syncBtn.addEventListener('click', () => run(syncBtn, 'Updating…', async () => `Updated. ${(await send({ action: 'sync' })).changed} changed. Reload the page to see them.`));
+  document.querySelectorAll('.active-box').forEach((box) =>
+    box.addEventListener('change', async () => {
+      try {
+        await send({ action: 'active', id: Number(box.dataset.id), active: box.checked });
+        msg.textContent = 'Saved';
+      } catch (e) {
+        box.checked = !box.checked;
+        msg.textContent = e.message;
+      }
+    })
+  );
+</script>

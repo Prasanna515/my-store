@@ -9,7 +9,7 @@ function json(status, obj) {
 export async function GET() {
   try {
     const supabase = getSupabase();
-    const { data, error } = await supabase.from('categories').select('*').order('sort_order');
+    const { data, error } = await supabase.from('store_categories').select('*').order('sort_order');
     if (error) throw error;
 
     const parents = (data || []).filter((c) => !c.parent_id);

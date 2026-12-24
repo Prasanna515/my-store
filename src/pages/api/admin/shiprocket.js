@@ -21,6 +21,10 @@ export async function POST({ request, cookies }) {
     const { data: order } = await db.from('orders').select('*').eq('id', Number(body.order_id)).single();
     if (!order) return json(404, { error: 'Order not found.' });
 
+    const { data: items, error: itemsErr } = await db.from('order_items').select('sku,name,quantity,unit_price,hsn_code').eq('order_id', order.id).is('partner_product_id', null);
+    if (itemsErr) throw itemsErr;
+    if (!items.length) return json(400, { error: 'Zbotic ships every item in this order. Send them the order instead (Admin > View).' });
+
     const client = createClient({ email: (cfEnv.SHIPROCKET_EMAIL || '').trim(), password: (cfEnv.SHIPROCKET_PASSWORD || '').trim() });
 
     if (body.action === 'couriers') {
@@ -39,8 +43,6 @@ export async function POST({ request, cookies }) {
     if (body.action === 'book') {
       const courierId = Number(body.courier_id);
       if (!courierId || !body.pickup) return json(400, { error: 'Choose a courier first.' });
-      const { data: items, error } = await db.from('order_items').select('sku,name,quantity,unit_price,hsn_code').eq('order_id', order.id);
-      if (error) throw error;
       const result = await bookShipment({ db, saveTracking, client, order, items, pickup: body.pickup, pkg: parsePackage(body), courierId });
       return json(200, result);
     }
