@@ -16,8 +16,8 @@ export async function GET({ url }) {
   if (isIndexable()) {
     const supabase = getSupabase();
     const [{ data: cats }, { data: prods }] = await Promise.all([
-      supabase.from('store_categories').select('id,slug,parent_id'),
-      supabase.from('store_products').select('slug,category_id,image_url,updated_at').eq('active', true).order('id').limit(5000),
+      supabase.from('categories').select('id,slug,parent_id'),
+      supabase.from('products').select('slug,category_id,image_url,updated_at').eq('active', true).order('id').limit(5000),
     ]);
     const counts = {};
     (prods || []).forEach((p) => (counts[p.category_id] = (counts[p.category_id] || 0) + 1));

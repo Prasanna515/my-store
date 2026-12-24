@@ -26,11 +26,6 @@ export function setQty(product_id, qty) {
   save(cart);
 }
 
-// Prices can change after an item was added; prices = { [product_id]: selling_price }.
-export function refreshPrices(prices) {
-  save(getCart().map((c) => (prices[c.product_id] != null ? { ...c, price: Number(prices[c.product_id]) } : c)));
-}
-
 export function removeFromCart(product_id) {
   save(getCart().filter((c) => String(c.product_id) !== String(product_id)));
 }

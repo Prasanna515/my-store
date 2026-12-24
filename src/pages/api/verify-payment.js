@@ -1,7 +1,6 @@
 import { getServiceSupabase } from '../../lib/supabase.js';
 import { sendEmail, orderEmailHtml } from '../../lib/email.js';
 import { orderTrackLink } from '../../lib/tracking.js';
-import { partnerMessage } from '../../lib/partner.js';
 import { env as cfEnv } from 'cloudflare:workers';
 
 export const prerender = false;
@@ -48,7 +47,7 @@ export async function POST({ request }) {
 
     const { data: orderItems } = await supabase
       .from('order_items')
-      .select('sku,name,quantity,unit_price,partner_product_id')
+      .select('name,quantity,unit_price')
       .eq('order_id', order.id);
 
     const emailHtml = orderEmailHtml({
@@ -71,10 +70,7 @@ export async function POST({ request }) {
     await sendEmail({ to: order.email, subject: `Order Confirmed — ${order.order_number}`, html: emailHtml });
     const adminEmail = (cfEnv.ADMIN_NOTIFY_EMAIL || '').trim();
     if (adminEmail) {
-      const forward = partnerMessage(order, orderItems);
-      const escaped = forward.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const adminHtml = forward ? `<h3>Send this to Zbotic</h3><pre style="white-space:pre-wrap;background:#f1f5f9;padding:12px">${escaped}</pre>${emailHtml}` : emailHtml;
-      await sendEmail({ to: adminEmail, subject: `New Order — ${order.order_number}`, html: adminHtml });
+      await sendEmail({ to: adminEmail, subject: `New Order — ${order.order_number}`, html: emailHtml });
     }
 
     return json(200, { order_number: order.order_number });

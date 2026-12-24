@@ -62,8 +62,7 @@ try {
 
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
   <script>
-    import { getCart, clearCart, setQty, removeFromCart, refreshPrices } from '../lib/cart-client.js';
-    import { shippingFor, PARTNER_SHIPPING } from '../lib/shipping.js';
+    import { getCart, clearCart, setQty, removeFromCart } from '../lib/cart-client.js';
     import { getBrowserSupabase } from '../lib/supabase-browser.js';
 
     function rupees(n) {
@@ -85,13 +84,11 @@ try {
       try {
         const supabase = await getBrowserSupabase();
         const ids = cart.map((c) => c.product_id);
-        const { data } = await supabase.from('store_products').select('id,stock,selling_price').in('id', ids);
+        const { data } = await supabase.from('products').select('id,stock').in('id', ids);
         (data || []).forEach((p) => {
           stockMap[p.id] = p.stock;
         });
-        refreshPrices(Object.fromEntries((data || []).map((p) => [p.id, p.selling_price])));
-        cart.splice(0, cart.length, ...getCart());
-        let changed = true;
+        let changed = false;
         cart.forEach((c) => {
           const max = stockMap[c.product_id];
           if (typeof max === 'number' && c.qty > Math.max(1, max)) {
@@ -171,8 +168,6 @@ try {
     const couponMsg = document.getElementById('coupon-msg');
     const couponBtn = document.getElementById('coupon-apply');
     const cartSubtotal = () => cart.reduce((s, c) => s + c.qty * Number(c.price), 0);
-    // Coupons are for our own items; partner items are sold at the partner's price.
-    const couponSubtotal = () => cart.filter((c) => !c.partner).reduce((s, c) => s + c.qty * Number(c.price), 0);
 
     function showCouponApplied() {
       couponInput.value = coupon.code;
@@ -198,7 +193,7 @@ try {
         const res = await fetch('/api/coupon', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code, subtotal: couponSubtotal(), partner_only: couponSubtotal() === 0 }),
+          body: JSON.stringify({ code, subtotal: cartSubtotal() }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Invalid coupon code.');
@@ -223,23 +218,19 @@ try {
 
     function updateSummary() {
       const subtotal = cartSubtotal();
-      const discount = coupon ? Math.floor((couponSubtotal() * coupon.percent_off) / 100) : 0;
+      const discount = coupon ? Math.floor((subtotal * coupon.percent_off) / 100) : 0;
       const method = document.querySelector('input[name=payment_method]:checked')?.value || 'online';
-      const ship = shippingFor(cart.map((c) => ({ amount: c.qty * Number(c.price), partner: c.partner })), { flat: flatShipping, freeAbove: freeShippingAbove });
-      const shipping = ship.total;
-      const money = (n) => (n === 0 ? '<b style="color:#15803d">FREE</b>' : rupees(n));
-      const more = (part, freeAbove) =>
-        part.has && part.charge > 0 && freeAbove != null
-          ? `<br><small style="color:#0b5ed7">Add ${rupees(Math.ceil(freeAbove - part.subtotal))} more ${ship.partner.has ? 'of these items ' : ''}for free shipping</small>`
-          : '';
+      let shipping = flatShipping;
+      if (freeShippingAbove != null && subtotal >= freeShippingAbove) shipping = 0;
       const fee = method === 'cod' ? codFee : 0;
       const total = subtotal - discount + shipping + fee;
       document.getElementById('summary').innerHTML =
         `Subtotal: ${rupees(subtotal)}` +
         (discount ? `<br><span style="color:#15803d">Coupon ${coupon.code} (${coupon.percent_off}% off): −${rupees(discount)}</span>` : '') +
-        (ship.own.has ? `<br>${ship.partner.has ? 'Shipping, our items' : 'Shipping'}: ${money(ship.own.charge)}${more(ship.own, freeShippingAbove)}` : '') +
-        (ship.partner.has ? `<br>Shipping, partner warehouse items: ${money(ship.partner.charge)}${more(ship.partner, PARTNER_SHIPPING.freeAbove)}` : '') +
-        (ship.own.has && ship.partner.has ? '<br><small>These items come in two separate parcels.</small>' : '') +
+        `<br>Shipping: ${shipping === 0 ? '<b style="color:#15803d">FREE</b>' : rupees(shipping)}` +
+        (freeShippingAbove != null && shipping > 0
+          ? `<br><small style="color:#0b5ed7">Add ${rupees(Math.ceil(freeShippingAbove - subtotal))} more for free shipping</small>`
+          : '') +
         (fee ? `<br>COD fee: ${rupees(fee)}` : '') +
         `<br><b>Total: ${rupees(total)}</b>`;
     }

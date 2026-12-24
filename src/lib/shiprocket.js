@@ -150,7 +150,7 @@ export function orderPayload(order, items, pickup, pkg) {
     payment_method: 'Prepaid',
     shipping_charges: Number(order.shipping_charge) || 0,
     total_discount: Number(order.discount) || 0,
-    sub_total: items.reduce((s, i) => s + Number(i.unit_price) * i.quantity, 0), // Shiprocket takes total_discount off this itself
+    sub_total: Number(order.subtotal), // Shiprocket takes total_discount off this itself
     ...pkg,
   };
 }

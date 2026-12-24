@@ -3,7 +3,6 @@ import { sendEmail, orderEmailHtml } from '../../lib/email.js';
 import { orderTrackLink } from '../../lib/tracking.js';
 import { BRAND } from '../../lib/brand.js';
 import { env as cfEnv } from 'cloudflare:workers';
-import { shippingFor } from '../../lib/shipping.js';
 import { findValidCoupon, couponDiscount } from '../../lib/coupons.js';
 
 export const prerender = false;
@@ -58,11 +57,10 @@ export async function POST({ request }) {
     }
 
     const ids = items.map((i) => i.product_id);
-    const { data: products, error: prodErr } = await supabase.from('store_products').select('*').in('id', ids);
+    const { data: products, error: prodErr } = await supabase.from('products').select('*').in('id', ids);
     if (prodErr) throw prodErr;
 
     let subtotal = 0;
-    let ownSubtotal = 0; // coupons apply to our own items only
     const orderItems = [];
     for (const it of items) {
       const p = products.find((prod) => prod.id === it.product_id);
@@ -70,10 +68,8 @@ export async function POST({ request }) {
       const qty = Math.max(1, parseInt(it.qty) || 1);
       if (p.stock < qty) return json(400, { error: `Only ${p.stock} left in stock for "${p.name}". Please reduce the quantity.` });
       subtotal += Number(p.selling_price) * qty;
-      if (!p.partner) ownSubtotal += Number(p.selling_price) * qty;
       orderItems.push({
-        product_id: p.partner ? null : p.id,
-        partner_product_id: p.partner ? p.id : null,
+        product_id: p.id,
         sku: p.sku,
         name: p.name,
         hsn_code: p.hsn_code,
@@ -83,26 +79,19 @@ export async function POST({ request }) {
       });
     }
 
-    // Partner prices have paise; keep the sums exact to the paisa.
-    subtotal = Math.round(subtotal * 100) / 100;
-    ownSubtotal = Math.round(ownSubtotal * 100) / 100;
-
     // Coupon: re-validated here on the server. The discount is a % of the product
     // subtotal only; the free-shipping threshold uses the subtotal BEFORE the discount.
     let discount = 0;
     let appliedCoupon = null;
     if (coupon_code && String(coupon_code).trim()) {
-      if (!ownSubtotal) return json(400, { error: 'The coupon cannot be used on partner warehouse items.' });
-      const { coupon, error: couponErr } = await findValidCoupon(supabase, coupon_code, ownSubtotal);
+      const { coupon, error: couponErr } = await findValidCoupon(supabase, coupon_code, subtotal);
       if (couponErr) return json(400, { error: couponErr });
-      discount = couponDiscount(coupon, ownSubtotal);
+      discount = couponDiscount(coupon, subtotal);
       appliedCoupon = coupon.code;
     }
 
-    const shipping = shippingFor(
-      orderItems.map((i) => ({ amount: i.unit_price * i.quantity, partner: i.partner_product_id != null })),
-      { flat: settings.flat_shipping, freeAbove: settings.free_shipping_above }
-    ).total;
+    let shipping = Number(settings.flat_shipping) || 0;
+    if (settings.free_shipping_above != null && subtotal >= Number(settings.free_shipping_above)) shipping = 0;
 
     let codFee = 0;
     if (payment_method === 'cod') {
@@ -111,7 +100,7 @@ export async function POST({ request }) {
         return json(400, { error: `Cash on Delivery isn't available for orders above ₹${settings.max_cod_value}. Please pay online.` });
       }
     }
-    const total = Math.round((subtotal - discount + shipping + codFee) * 100) / 100;
+    const total = subtotal - discount + shipping + codFee;
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')

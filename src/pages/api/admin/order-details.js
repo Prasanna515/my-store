@@ -1,5 +1,4 @@
 import { verifySessionValue, COOKIE } from '../../../lib/admin-auth.js';
-import { partnerMessage } from '../../../lib/partner.js';
 import { getServiceSupabase } from '../../../lib/supabase.js';
 
 export const prerender = false;
@@ -22,11 +21,11 @@ export async function GET({ url, cookies }) {
 
     const { data: items, error: itemsErr } = await supabase
       .from('order_items')
-      .select('sku, name, quantity, unit_price, gst_rate, hsn_code, partner_product_id')
+      .select('sku, name, quantity, unit_price, gst_rate, hsn_code')
       .eq('order_id', order_id);
     if (itemsErr) throw itemsErr;
 
-    return json(200, { order, items: items || [], partner_message: partnerMessage(order, items) });
+    return json(200, { order, items: items || [] });
   } catch (e) {
     return json(500, { error: e?.message || 'Failed to load order details.' });
   }

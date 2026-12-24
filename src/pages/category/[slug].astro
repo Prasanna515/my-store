@@ -14,7 +14,7 @@ let loadError = false;
 
 try {
   const supabase = getSupabase();
-  const { data: catData, error: catErr } = await supabase.from('store_categories').select('*').order('sort_order');
+  const { data: catData, error: catErr } = await supabase.from('categories').select('*').order('sort_order');
   if (catErr) throw catErr;
   cats = catData ?? [];
   current = cats.find((c) => c.slug === slug) || null;
@@ -23,8 +23,8 @@ try {
     children = cats.filter((c) => c.parent_id === current.id);
     const ids = [current.id, ...children.map((c) => c.id)];
     const { data, error } = await supabase
-      .from('store_products')
-      .select('id,slug,name,sku,mrp,selling_price,stock,image_url,partner')
+      .from('products')
+      .select('id,slug,name,sku,mrp,selling_price,stock,image_url')
       .in('category_id', ids)
       .eq('active', true)
       .order('stock', { ascending: false })
@@ -40,11 +40,10 @@ try {
 if (!current && !loadError) Astro.response.status = 404;
 
 const name = current?.name ?? 'Category';
-const partnerOnly = products.length > 0 && products.every((p) => p.partner);
 const inStock = products.filter((p) => p.stock > 0).length;
 const title = current ? `${name} – Buy Online in India | ${BRAND.name}` : `Category not found | ${BRAND.name}`;
 const description = current
-  ? `Buy ${name.toLowerCase()} online at ${BRAND.name}. ${inStock || products.length} parts in stock${parent ? ` in ${parent.name}` : ''}, GST invoice, ${partnerOnly ? 'delivery across India' : 'daily dispatch, free shipping above ₹499'}.`
+  ? `Buy ${name.toLowerCase()} online at ${BRAND.name}. ${inStock || products.length} parts in stock${parent ? ` in ${parent.name}` : ''}, GST invoice, daily dispatch, free shipping above ₹499.`
   : BRAND.description;
 const crumbs = [{ name: 'Home', path: '/' }];
 if (parent) crumbs.push({ name: parent.name, path: `/category/${parent.slug}` });
@@ -79,9 +78,8 @@ const itemList = products.length
         <span style="color:var(--muted);font-size:14px">{products.length} parts</span>
       </div>
       <p class="cat-intro">
-        Shop {name.toLowerCase()} for Arduino-compatible, ESP32 and robotics projects. {partnerOnly
-          ? 'These items ship from our partner\'s warehouse, usually delivered in 3–7 working days. Delivery is ₹80, or free when they total ₹999 or more.'
-          : 'Every order comes with a GST invoice, is dispatched within 24 hours (Mon–Sat) and ships free across India on orders of ₹499 and above.'} Pay securely by UPI, card or net banking via Razorpay.
+        Shop {name.toLowerCase()} for Arduino-compatible, ESP32 and robotics projects. Every order comes with a GST
+        invoice, is dispatched within 24 hours (Mon–Sat) and ships free across India on orders of ₹499 and above. Pay securely by UPI, card or net banking via Razorpay.
       </p>
       {children.length > 0 && (
         <div class="chips">

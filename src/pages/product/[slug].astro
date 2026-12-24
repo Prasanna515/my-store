@@ -2,7 +2,6 @@
 import Layout from '../../layouts/Layout.astro';
 import { getSupabase, rupees } from '../../lib/supabase.js';
 import { BRAND } from '../../lib/brand.js';
-import { shippingFor, PARTNER_SHIPPING } from '../../lib/shipping.js';
 import ProductGrid from '../../components/ProductGrid.astro';
 import { siteUrl, productLd, breadcrumbLd, snippet, fitSentences } from '../../lib/seo.js';
 
@@ -13,12 +12,12 @@ let category = null, parentCat = null, shipping = null, related = [];
 const base = siteUrl(Astro.url);
 try {
   const supabase = getSupabase();
-  const { data, error } = await supabase.from('store_products').select('*').eq('slug', slug).maybeSingle();
+  const { data, error } = await supabase.from('products').select('*').eq('slug', slug).maybeSingle();
   if (error) throw error;
   p = data;
   if (p) {
     const [catRes, setRes] = await Promise.all([
-      supabase.from('store_categories').select('id,name,slug,parent_id'),
+      supabase.from('categories').select('id,name,slug,parent_id'),
       supabase.from('settings').select('flat_shipping,free_shipping_above').limit(1).maybeSingle(),
     ]);
     const cats = catRes.data ?? [];
@@ -26,11 +25,11 @@ try {
     parentCat = category?.parent_id ? cats.find((c) => c.id === category.parent_id) : null;
     shipping = setRes.data?.flat_shipping ?? null;
     const freeAbove = setRes.data?.free_shipping_above;
-    if (p.partner || shipping != null) shipping = shippingFor([{ amount: p.selling_price, partner: p.partner }], { flat: shipping, freeAbove }).total;
+    if (shipping != null && freeAbove != null && Number(p.selling_price) >= Number(freeAbove)) shipping = 0;
     if (p.category_id) {
       const { data: rel } = await supabase
-        .from('store_products')
-        .select('id,slug,name,sku,mrp,selling_price,stock,image_url,partner')
+        .from('products')
+        .select('id,slug,name,sku,mrp,selling_price,stock,image_url')
         .eq('category_id', p.category_id)
         .eq('active', true)
         .neq('id', p.id)
@@ -46,7 +45,7 @@ if (!p && !debugError) Astro.response.status = 404;
 const off = p && p.mrp > p.selling_price ? Math.round((1 - p.selling_price / p.mrp) * 100) : 0;
 const pageTitle = p ? `${p.name} – Buy Online in India at ${rupees(p.selling_price)} | ${BRAND.name}` : `Product not found | ${BRAND.name}`;
 const metaHead = p
-  ? `Buy ${p.name} online at ${rupees(p.selling_price)}${off > 0 ? ` (${off}% off)` : ''}.${p.stock > 0 ? (p.partner ? ' In stock.' : ' In stock, ships in 24 hours.') : ''} Free shipping on ₹${p.partner ? PARTNER_SHIPPING.freeAbove : 499}+.`
+  ? `Buy ${p.name} online at ${rupees(p.selling_price)}${off > 0 ? ` (${off}% off)` : ''}.${p.stock > 0 ? ' In stock, ships in 24 hours.' : ''} Free shipping on ₹499+.`
   : '';
 const metaDesc = p
   ? snippet(`${metaHead} ${fitSentences(p.short_description, 158 - metaHead.length)}`, 160)
@@ -80,25 +79,20 @@ const waText = p ? encodeURIComponent(`Hi ${BRAND.name}, I have a question about
       {p.specifications && <><h3>Specifications</h3><p style="white-space:pre-line">{p.specifications}</p></>}
       {p.datasheet_url && <p><a href={p.datasheet_url} style="color:var(--brand)">Datasheet</a></p>}
       {p.stock > 0 && (
-        <div id="add-to-cart" data-product={JSON.stringify({ product_id: p.id, sku: p.sku, name: p.name, price: p.selling_price, image_url: p.image_url, partner: !!p.partner })} style="margin-top:16px">
+        <div id="add-to-cart" data-product={JSON.stringify({ product_id: p.id, sku: p.sku, name: p.name, price: p.selling_price, image_url: p.image_url })} style="margin-top:16px">
           <input type="number" inputmode="numeric" pattern="[0-9]*" id="qty" value="1" min="1" max={p.stock} style="width:60px;padding:8px;border:1px solid var(--line);border-radius:8px;margin-right:8px" />
           <button id="add-btn" class="btn">Add to Cart</button>
-          {!p.partner && <button id="wishlist-btn" data-product-id={p.id} aria-label="Add to wishlist" style="margin-left:8px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px 13px;cursor:pointer;display:inline-flex;align-items:center;color:#333">
+          <button id="wishlist-btn" data-product-id={p.id} aria-label="Add to wishlist" style="margin-left:8px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px 13px;cursor:pointer;display:inline-flex;align-items:center;color:#333">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 21s-7.5-4.6-10-9.3C.5 8 2 4 6 4c2.3 0 3.8 1.3 4.5 2.3C11.2 5.3 12.7 4 15 4c4 0 5.5 4 4 7.7C19.5 16.4 12 21 12 21z"/></svg>
-          </button>}
+          </button>
           <span id="add-msg" style="margin-left:10px;color:#15803d"></span>
         </div>
       )}
       <a href={`https://wa.me/${BRAND.phoneRaw}?text=${waText}`} target="_blank" rel="noopener" style="display:inline-block;margin-top:14px;color:#128c7e;font-weight:600">💬 Ask about this part on WhatsApp</a>
       <ul style="list-style:none;padding:14px 0 0;margin:16px 0 0;border-top:1px solid var(--line);display:grid;gap:8px;font-size:14px;color:var(--muted)">
-        {p.partner
-          ? <li>📦 Ships separately from our partner's warehouse, usually delivered in 3–7 working days</li>
-          : <li>⚡ Dispatched within 24 hours (Mon–Sat)</li>}
+        <li>⚡ Dispatched within 24 hours (Mon–Sat)</li>
         <li>🧾 GST invoice included</li>
-        {p.partner
-          ? <li>🚚 Delivery ₹{PARTNER_SHIPPING.flat}, free when these items total ₹{PARTNER_SHIPPING.freeAbove} or more</li>
-          : <li>🚚 Free shipping on orders of ₹499 and above</li>}
-        {p.partner && <li>↩️ Returns only for a wrong or damaged item, with an unboxing video. <a href="/shipping-refund">See policy</a></li>}
+        <li>🚚 Free shipping on orders of ₹499 and above</li>
         <li>🔒 Secure payment by UPI, card or net banking (Razorpay)</li>
       </ul>
     </div>
@@ -141,11 +135,11 @@ const waText = p ? encodeURIComponent(`Hi ${BRAND.name}, I have a question about
       });
 
       const wishBtn = document.getElementById('wishlist-btn');
-      const productId = Number(wishBtn?.dataset.productId);
+      const productId = Number(wishBtn.dataset.productId);
       let inWishlist = false;
       let supabase;
 
-      if (wishBtn) (async () => {
+      (async () => {
         supabase = await getBrowserSupabase();
         const {
           data: { session },
@@ -169,7 +163,7 @@ const waText = p ? encodeURIComponent(`Hi ${BRAND.name}, I have a question about
         }
       }
 
-      wishBtn?.addEventListener('click', async () => {
+      wishBtn.addEventListener('click', async () => {
         if (!supabase) supabase = await getBrowserSupabase();
         const {
           data: { session },

@@ -5,7 +5,7 @@ import Layout from '../layouts/Layout.astro';
   <h1>Your Cart</h1>
   <div id="cart-root">Loading…</div>
   <script>
-    import { getCart, setQty, removeFromCart, refreshPrices } from '../lib/cart-client.js';
+    import { getCart, setQty, removeFromCart } from '../lib/cart-client.js';
     import { getBrowserSupabase } from '../lib/supabase-browser.js';
 
     function rupees(n) {
@@ -27,12 +27,10 @@ import Layout from '../layouts/Layout.astro';
       try {
         const supabase = await getBrowserSupabase();
         const ids = cart.map((c) => c.product_id);
-        const { data } = await supabase.from('store_products').select('id,stock,selling_price').in('id', ids);
+        const { data } = await supabase.from('products').select('id,stock').in('id', ids);
         (data || []).forEach((p) => {
           stockMap[p.id] = p.stock;
         });
-        refreshPrices(Object.fromEntries((data || []).map((p) => [p.id, p.selling_price])));
-        cart = getCart();
       } catch {
         // if this fails, fall back to no client-side limit — checkout still enforces stock server-side
       }
