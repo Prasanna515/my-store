@@ -13,7 +13,7 @@ const [{ data: items }, { data: cats }] = await Promise.all([
   db.from('store_categories').select('id,name,parent_id').order('id', { ascending: false }),
 ]);
 const when = (d) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
-const old = (d) => Date.now() - new Date(d).getTime() > 48 * 3600 * 1000;
+const old = (d) => Date.now() - new Date(d).getTime() > 180 * 3600 * 1000;
 const catName = (id) => cats?.find((c) => c.id === id)?.name || '';
 ---
 <Layout title="Partner products | Admin">
@@ -21,7 +21,7 @@ const catName = (id) => cats?.find((c) => c.id === id)?.name || '';
   <h1>Partner products (Zbotic)</h1>
 
   <h2>Daily check</h2>
-  <p class="muted">Press a SKU to open it on zbotic.in. Correct the price and stock here, then press Save. A product not checked for 48 hours shows as out of stock.</p>
+  <p class="muted">Press a SKU to open it on zbotic.in. Correct the price and stock here, then press Save. A product not checked for 7 and a half days shows as out of stock.</p>
   <form id="check-form">
     <div style="overflow-x:auto">
       <table>

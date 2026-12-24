@@ -56,14 +56,14 @@ grant select (id, sku, name, slug, category_id, brand, selling_price, gst_rate, 
   on public.partner_products to anon, authenticated;
 grant all on public.partner_categories, public.partner_products to service_role;
 
--- Not checked for 48 hours = treated as out of stock, so a missed daily check never sells old stock.
+-- Not checked for 7.5 days (180 hours) = treated as out of stock, so a missed Friday check never sells old stock.
 create or replace view public.store_products with (security_invoker = true) as
   select id, sku, name, slug, category_id, brand, mrp, selling_price, gst_rate, hsn_code, stock, weight_grams, image_url,
          short_description, specifications, datasheet_url, active, created_at, updated_at, false as partner
     from public.products
   union all
   select id, sku, name, slug, category_id, brand, selling_price, selling_price, gst_rate, hsn_code,
-         case when checked_at > now() - interval '48 hours' then stock else 0 end, weight_grams, image_url,
+         case when checked_at > now() - interval '180 hours' then stock else 0 end, weight_grams, image_url,
          short_description, specifications, datasheet_url, active, created_at, updated_at, true
     from public.partner_products
    where active;
