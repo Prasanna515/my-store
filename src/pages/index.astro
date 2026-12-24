@@ -141,7 +141,7 @@ const TRUST_ICONS = {
   )}
   <div class="chips">
     <a class={`chip ${!current ? 'on' : ''}`} href="/">All</a>
-    {parents.map((c) => <a class={`chip ${current?.id === c.id ? 'on' : ''}`} href={`/category/${c.slug}`}>{c.name}</a>)}
+    {parents.filter((c) => c.id < 1000 || tiles.some((t) => t.id === c.id)).map((c) => <a class={`chip ${current?.id === c.id ? 'on' : ''}`} href={`/category/${c.slug}`}>{c.name}</a>)}
   </div>
   {q && <p>Results for <b>{q}</b>: {products.length} found</p>}
   <ProductGrid products={products} />

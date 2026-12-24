@@ -25,7 +25,7 @@ const catName = (id) => cats?.find((c) => c.id === id)?.name || '';
   <form id="check-form">
     <div style="overflow-x:auto">
       <table>
-        <thead><tr><th>SKU</th><th>Product</th><th>Price ₹ (with GST)</th><th>Stock</th><th>Show</th><th>Last checked</th></tr></thead>
+        <thead><tr><th>SKU</th><th>Product</th><th>Price ₹ (with GST)</th><th>Stock</th><th>Show</th><th>Last checked</th><th></th></tr></thead>
         <tbody>
           {items?.map((p) => (
             <tr data-id={p.id} data-sku={p.sku}>
@@ -35,6 +35,7 @@ const catName = (id) => cats?.find((c) => c.id === id)?.name || '';
               <td><input class="stock" type="number" step="1" min="0" value={p.stock} aria-label={`Stock of ${p.sku}`} required /></td>
               <td><input class="active" type="checkbox" checked={p.active} aria-label={`Show ${p.sku}`} /></td>
               <td class={old(p.checked_at) ? 'warn' : ''}>{when(p.checked_at)}</td>
+              <td><button type="button" class="edit" data-product={JSON.stringify(p)}>Edit</button></td>
             </tr>
           ))}
         </tbody>
@@ -45,7 +46,7 @@ const catName = (id) => cats?.find((c) => c.id === id)?.name || '';
   </form>
 
   <h2>Add or change a product</h2>
-  <p class="muted">Use the SKU, name and price shown on zbotic.in. To change a product, enter its SKU again with all its details.</p>
+  <p class="muted">Use the SKU, name and price shown on zbotic.in. To add a picture or change the details of a listed product, press Edit in its row above.</p>
   <form id="add-form" class="box">
     <label>Zbotic SKU<input name="sku" placeholder="AI0193" required /></label>
     <label>Name<input name="name" required /></label>
@@ -71,6 +72,7 @@ const catName = (id) => cats?.find((c) => c.id === id)?.name || '';
   .box input, .box textarea, .box select { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
   table { width: 100%; border-collapse: collapse; background: #fff; }
   th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .edit { background: #fff; color: var(--navy); border: 1px solid #94a3b8; border-radius: 6px; padding: 6px 12px; font-size: 14px; }
   td input[type='number'] { width: 100px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; }
 </style>
 
@@ -107,5 +109,16 @@ const catName = (id) => cats?.find((c) => c.id === id)?.name || '';
       })),
     }),
   }));
+  const addForm = document.getElementById('add-form');
+  document.querySelectorAll('.edit').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      addForm.reset();
+      for (const [k, v] of Object.entries(JSON.parse(btn.dataset.product))) {
+        const el = addForm.elements.namedItem(k);
+        if (el) el.value = v ?? '';
+      }
+      addForm.scrollIntoView({ behavior: 'smooth' });
+    })
+  );
   wire('add-form', 'add-msg', 'Saving…', (form) => ({ body: new FormData(form) }));
 </script>
