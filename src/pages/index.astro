@@ -28,7 +28,7 @@ try {
   if (current && !q) return Astro.redirect(`/category/${current.slug}`, 301);
   const ids = current ? [current.id, ...cats.filter((c) => c.parent_id === current.id).map((c) => c.id)] : null;
 
-  let query = supabase.from('store_products').select('id,slug,name,sku,mrp,selling_price,stock,image_url,partner').order('name').limit(60);
+  let query = supabase.from('store_products').select('id,slug,name,sku,mrp,selling_price,stock,image_url,partner').order('partner').order('name').limit(60);
   if (ids) query = query.in('category_id', ids);
   if (q) query = query.or(`name.ilike.%${q}%,sku.ilike.%${q}%,brand.ilike.%${q}%`);
   const { data, error: prodErr } = await query;
