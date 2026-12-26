@@ -9,8 +9,8 @@ import { sendEmail } from './email.js';
 // Both shops share one orders table, so either admin page can ship the other shop's
 // order. orders.site says where it was placed, and the email carries that shop's name.
 const SITES = {
-  roboelectrixx: { name: 'RoboElectrixx', url: 'https://roboelectrixx.in' },
-  robo9: { name: 'ROBO9', url: 'https://robo9.in' },
+  roboelectrixx: { key: 'roboelectrixx', name: 'RoboElectrixx', url: 'https://roboelectrixx.in' },
+  robo9: { key: 'robo9', name: 'ROBO9', url: 'https://robo9.in' },
 };
 export const siteOf = (order) => SITES[order.site] || SITES[BRAND.key];
 

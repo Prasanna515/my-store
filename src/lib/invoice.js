@@ -36,6 +36,7 @@ export async function invoiceData(supabase, orderId) {
     items,
     seller: {
       name: site.name,
+      logo: `/invoice-logo/${site.key}.png`, // both shops' logos are in both sites: either admin opens any order
       url: site.url,
       legalName: BRAND.legalName,
       gstin: BRAND.gstin,

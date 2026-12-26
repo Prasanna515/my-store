@@ -20,7 +20,8 @@ const plain = (s) =>
 const isLatin = (s) => /^[\x20-\x7e\xa0-\xff–—‘’“”•…™€]*$/.test(s);
 
 // seller: { name, legalName, gstin, address, email, phone, url, stateCode, stateName }
-export async function invoicePdf({ order, items, seller }) {
+// logo: PNG bytes of the shop's logo; without it the shop's name is written instead.
+export async function invoicePdf({ order, items, seller, logo }) {
   const { state, igst, lines, totals } = invoiceSums(order, items, seller.stateCode);
   const doc = await PDFDocument.create();
   doc.setTitle(`Invoice ${order.invoice_number}`);
@@ -84,10 +85,16 @@ export async function invoicePdf({ order, items, seller }) {
     page.drawLine({ start: { x: M, y: yy }, end: { x: W - M, y: yy }, thickness, color: LINE });
 
   // Shop and title
-  text(seller.name, M, y - 16, { size: 20, font: bold });
+  if (logo) {
+    const image = await doc.embedPng(logo);
+    const { width: w, height: h } = image.scaleToFit(170, 40);
+    page.drawImage(image, { x: M, y: y - h, width: w, height: h });
+  } else {
+    text(seller.name, M, y - 16, { size: 20, font: bold });
+  }
   text('TAX INVOICE', W - M, y - 14, { size: 14, font: bold, right: true });
   text('Original for recipient', W - M, y - 27, { size: 8, color: GREY, right: true });
-  y -= 42;
+  y -= 50;
   rule(y);
 
   // Seller on the left, invoice details on the right

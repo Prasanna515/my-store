@@ -23,7 +23,10 @@ import Layout from '../layouts/Layout.astro';
         const data = await res.json();
         if (!res.ok) throw new Error(data.error);
         const { invoicePdf } = await import('../lib/invoice-pdf.js');
-        const pdf = await invoicePdf(data);
+        const logo = await fetch(data.seller.logo)
+          .then((r) => (r.ok ? r.arrayBuffer() : null))
+          .catch(() => null);
+        const pdf = await invoicePdf({ ...data, logo });
         save.href = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
         save.download = `Invoice-${data.order.order_number}.pdf`;
         save.style.display = 'inline-block';
