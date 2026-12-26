@@ -361,7 +361,7 @@ try {
             }
             clearCart();
             try { localStorage.removeItem('r9_coupon'); } catch {}
-            window.location.href = `/order-confirmation?order=${encodeURIComponent(verifyData.order_number)}`;
+            window.location.href = `/order-confirmation?order=${encodeURIComponent(verifyData.order_number)}&t=${encodeURIComponent(verifyData.track_token || '')}`;
           },
           modal: {
             ondismiss: function () {

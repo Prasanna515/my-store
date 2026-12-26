@@ -1,6 +1,8 @@
 ---
 import Layout from '../layouts/Layout.astro';
 const orderNumber = Astro.url.searchParams.get('order');
+// Only the paying customer's browser gets this token (from /api/verify-payment).
+const token = Astro.url.searchParams.get('t');
 ---
 <Layout title="Order placed | ROBO9">
   <div style="max-width:520px;margin:40px auto;text-align:center;background:#fff;padding:32px;border-radius:10px;border:1px solid var(--line)">
@@ -9,6 +11,7 @@ const orderNumber = Astro.url.searchParams.get('order');
       <>
         <p>Your order <b>{orderNumber}</b> has been placed successfully.</p>
         <p style="color:var(--muted)">We'll email you the courier tracking link when it ships.</p>
+        {token && <p><a class="btn" href={`/invoice?t=${encodeURIComponent(token)}`}>Download invoice (PDF)</a></p>}
         <p><a href={`/track-order?order=${encodeURIComponent(orderNumber)}`}>Track this order</a></p>
       </>
     ) : <p>Your order has been placed.</p>}

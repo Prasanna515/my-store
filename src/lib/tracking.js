@@ -3,6 +3,7 @@
 import { env as cfEnv } from 'cloudflare:workers';
 import { BRAND } from './brand.js';
 import { cleanTracking, trackingInfo } from './couriers.js';
+import { canInvoice } from './invoice-rules.js';
 import { sendEmail } from './email.js';
 
 // Both shops share one orders table, so either admin page can ship the other shop's
@@ -11,7 +12,7 @@ const SITES = {
   roboelectrixx: { name: 'RoboElectrixx', url: 'https://roboelectrixx.in' },
   robo9: { name: 'ROBO9', url: 'https://robo9.in' },
 };
-const siteOf = (order) => SITES[order.site] || SITES[BRAND.key];
+export const siteOf = (order) => SITES[order.site] || SITES[BRAND.key];
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -19,6 +20,33 @@ const esc = (s) =>
 // Private link to one order's status page; the random token stands in for order number + phone.
 export function orderTrackLink(order) {
   return `${siteOf(order).url}/track-order` + (order.track_token ? `?t=${order.track_token}` : '');
+}
+
+// Downloads the invoice PDF; '' while the order has none.
+export function orderInvoiceLink(order) {
+  return order.track_token && canInvoice(order) ? `${siteOf(order).url}/invoice?t=${order.track_token}` : '';
+}
+
+// "Shop name <orders@...>" for the shop where the order was placed.
+export function siteSender(order) {
+  const address = (cfEnv.RESEND_FROM_EMAIL || '').match(/[^\s<>]+@[^\s<>]+/)?.[0];
+  return address ? `${siteOf(order).name} <${address}>` : undefined;
+}
+
+export function invoiceEmail(order) {
+  const site = siteOf(order);
+  return {
+    subject: `Invoice — ${order.order_number}`,
+    html: `
+  <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#1b1f24">
+    <h2 style="color:#0b1f3a">Your invoice is ready, ${esc(order.customer_name)}</h2>
+    <p>Here is the GST invoice for order <b>${esc(order.order_number)}</b>.</p>
+    <p style="text-align:center;margin:22px 0"><a href="${esc(orderInvoiceLink(order))}" style="display:inline-block;background:#0b5ed7;color:#ffffff;text-decoration:none;font-weight:bold;padding:13px 26px;border-radius:8px">Download invoice (PDF)</a></p>
+    <p style="color:#6b7280;font-size:13px">The link opens your name and address, so please do not share it.</p>
+    <p style="color:#6b7280;font-size:13px">Need help? WhatsApp or call ${esc(BRAND.phone)}.</p>
+    <p style="color:#6b7280;font-size:13px">— Team ${esc(site.name)}</p>
+  </div>`,
+  };
 }
 
 export function trackingEmail(order, items) {
@@ -49,6 +77,7 @@ export function trackingEmail(order, items) {
     }${t.direct ? `See your order any time on <a href="${esc(page)}">our website</a>.` : ''}</p>
     ${items?.length ? `<p style="margin-bottom:4px"><b>In this order</b></p><ul style="margin-top:0;padding-left:20px">${items.map((i) => `<li>${esc(i.name)} × ${esc(i.quantity)}</li>`).join('')}</ul>` : ''}
     <p><b>Delivery address:</b><br/>${esc(order.address_line)}, ${esc(order.city)}, ${esc(order.state)} - ${esc(order.pincode)}</p>
+    ${orderInvoiceLink(order) ? `<p style="font-size:14px"><a href="${esc(orderInvoiceLink(order))}">Download your GST invoice (PDF)</a></p>` : ''}
     <p style="color:#6b7280;font-size:13px">Need help? WhatsApp or call ${esc(BRAND.phone)}.</p>
     <p style="color:#6b7280;font-size:13px">— Team ${esc(site.name)}</p>
   </div>`;
@@ -79,11 +108,10 @@ export async function saveTracking(supabase, order, changes) {
   // The order is saved by now, so an email problem is reported and never undoes the save.
   try {
     const { data: items } = await supabase.from('order_items').select('name,quantity').eq('order_id', saved.id);
-    const address = (cfEnv.RESEND_FROM_EMAIL || '').match(/[^\s<>]+@[^\s<>]+/)?.[0];
     const result = await sendEmail({
       to: saved.email,
       ...trackingEmail(saved, items || []),
-      from: address ? `${siteOf(saved).name} <${address}>` : undefined,
+      from: siteSender(saved),
     });
     if (!result?.data) return { order: saved, email: 'failed' };
     await supabase

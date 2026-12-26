@@ -3,6 +3,7 @@ import Layout from '../../layouts/Layout.astro';
 import { verifySessionValue, COOKIE } from '../../lib/admin-auth.js';
 import { getServiceSupabase, rupees } from '../../lib/supabase.js';
 import { COURIERS, trackingInfo } from '../../lib/couriers.js';
+import { canInvoice } from '../../lib/invoice-rules.js';
 
 const sessionValue = Astro.cookies.get(COOKIE)?.value;
 const authed = await verifySessionValue(sessionValue).catch(() => false);
@@ -128,6 +129,7 @@ const statuses = ['placed', 'confirmed', 'shipped', 'delivered', 'cancelled', 'r
                 <button class="save-order-btn" data-id={o.id}>Save</button>
                 <button class="view-order-btn" data-id={o.id}>View</button>
                 {o.payment_status === 'paid' && o.order_status === 'confirmed' && <a class="ship-link" href={`/admin/ship?order=${o.id}`}>Ship</a>}
+                {(o.invoice_number || canInvoice(o)) && <a class="ship-link" href={`/invoice?order_id=${o.id}`}>Invoice</a>}
               </div>
               <div class="order-msg" data-id={o.id}>{o.tracking_email_at ? `Tracking emailed ${mailDate(o.tracking_email_at)}` : ''}</div>
             </td>

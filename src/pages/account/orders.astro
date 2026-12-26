@@ -8,6 +8,7 @@ import Layout from '../../layouts/Layout.astro';
   <script>
     import { getBrowserSupabase } from '../../lib/supabase-browser.js';
     import { trackingInfo } from '../../lib/couriers.js';
+    import { canInvoice } from '../../lib/invoice-rules.js';
 
     function esc(s) {
       return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,7 +41,7 @@ import Layout from '../../layouts/Layout.astro';
 
       const { data: orders, error } = await supabase
         .from('orders')
-        .select('order_number,total,payment_method,payment_status,order_status,courier,tracking_number,tracking_url,created_at')
+        .select('order_number,total,payment_method,payment_status,order_status,courier,tracking_number,tracking_url,created_at,track_token')
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -63,6 +64,7 @@ import Layout from '../../layouts/Layout.astro';
           <div style="color:var(--muted);font-size:14px;margin-top:4px">
             ${new Date(o.created_at).toLocaleDateString('en-IN')} · ${o.payment_method} (${o.payment_status}) · Status: <b>${o.order_status}</b>
           </div>${trackingHtml(o)}
+          ${canInvoice(o) ? `<p style="margin:10px 0 0"><a href="/invoice?t=${o.track_token}" style="font-weight:600">Download invoice (PDF)</a></p>` : ''}
         </div>`
         )
         .join('');

@@ -45,6 +45,40 @@ const orderNumber = Astro.url.searchParams.get('order') || '';
         ${t.url && !t.direct ? '<p style="font-size:14px;color:var(--muted)">Paste the tracking number on that page.</p>' : ''}`;
     }
 
+    // From the private link: download straight away. With order number + phone: we email the link instead.
+    function invoiceHtml(o, params) {
+      if (!o.has_invoice) return '';
+      const style = 'display:block;text-align:center;margin-top:10px;width:100%;box-sizing:border-box';
+      return params.t
+        ? `<a class="btn" href="/invoice?t=${encodeURIComponent(params.t)}" style="${style}">Download invoice (PDF)</a>`
+        : `<button type="button" class="btn" id="invoice-email" style="${style}">Email me the invoice</button><p id="invoice-msg" role="status" style="font-size:14px;margin:8px 0 0"></p>`;
+    }
+
+    function bindInvoice(params) {
+      const btn = document.getElementById('invoice-email');
+      if (!btn) return;
+      const msg = document.getElementById('invoice-msg');
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        msg.style.color = '';
+        msg.textContent = 'Sending…';
+        try {
+          const res = await fetch('/api/invoice', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(params),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error);
+          msg.textContent = data.message;
+        } catch (e) {
+          msg.style.color = '#b91c1c';
+          msg.textContent = e.message || 'Something went wrong. Please try again.';
+          btn.disabled = false;
+        }
+      });
+    }
+
     async function show(params) {
       out.textContent = 'Looking up your order…';
       try {
@@ -57,7 +91,9 @@ const orderNumber = Astro.url.searchParams.get('order') || '';
             <p style="margin-top:0"><b>${esc(o.order_number)}</b> · placed ${new Date(o.created_at).toLocaleDateString('en-IN')} · ₹${Number(o.total).toLocaleString('en-IN')}</p>
             ${stepsHtml(o.order_status)}
             ${trackingHtml(o.tracking)}
+            ${invoiceHtml(o, params)}
           </div>`;
+        bindInvoice(params);
         return true;
       } catch (e) {
         out.innerHTML = `<p style="color:#b91c1c">${esc(e.message || 'Something went wrong. Please try again.')}</p>`;

@@ -29,7 +29,7 @@ export async function sendEmail({ to, subject, html, from: fromOverride }) {
 
 export function orderEmailHtml({
   order_number, customer_name, items, subtotal, shipping_charge, cod_fee, total, discount, coupon_code,
-  payment_method, address_line, city, state, pincode, track_link,
+  payment_method, address_line, city, state, pincode, track_link, invoice_link,
 }) {
   const rupees = (n) => '₹' + Number(n).toLocaleString('en-IN');
   const rows = (items || [])
@@ -66,6 +66,7 @@ export function orderEmailHtml({
       ${cod_fee ? `COD fee: ${rupees(cod_fee)}<br/>` : ''}
       <b>Total: ${rupees(total)}</b>
     </p>
+    ${invoice_link ? `<p><a href="${invoice_link}"><b>Download your GST invoice (PDF)</b></a></p>` : ''}
     <p><b>Delivery address:</b><br/>${address_line}, ${city}, ${state} - ${pincode}</p>
     <p style="color:#6b7280;font-size:13px">${
       track_link

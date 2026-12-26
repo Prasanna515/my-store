@@ -1,0 +1,39 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Your invoice | ROBO9" noindex>
+  <div style="max-width:420px;margin:40px auto;text-align:center;background:#fff;padding:28px;border-radius:10px;border:1px solid var(--line)">
+    <h1 style="margin-top:0">Your invoice</h1>
+    <p id="invoice-status" role="status">Preparing your invoice…</p>
+    <a class="btn" id="invoice-save" style="display:none">Download invoice (PDF)</a>
+  </div>
+  <script>
+    const status = document.getElementById('invoice-status');
+    const save = document.getElementById('invoice-save');
+
+    // The PDF is drawn here in the browser: too heavy for the Worker's CPU limit.
+    async function init() {
+      const params = new URLSearchParams(location.search);
+      const token = params.get('t');
+      const orderId = params.get('order_id'); // from the admin page, needs the admin login
+      try {
+        const res = await fetch(
+          token ? `/api/invoice?t=${encodeURIComponent(token)}` : `/api/admin/invoice?order_id=${encodeURIComponent(orderId || '')}`
+        );
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        const { invoicePdf } = await import('../lib/invoice-pdf.js');
+        const pdf = await invoicePdf(data);
+        save.href = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
+        save.download = `Invoice-${data.order.order_number}.pdf`;
+        save.style.display = 'inline-block';
+        status.textContent = `Invoice ${data.order.invoice_number} for order ${data.order.order_number} is ready.`;
+        save.click();
+      } catch (e) {
+        status.style.color = '#b91c1c';
+        status.textContent = e.message || 'Could not make the invoice. Please try again.';
+      }
+    }
+    init();
+  </script>
+</Layout>

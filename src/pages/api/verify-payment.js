@@ -1,6 +1,7 @@
 import { getServiceSupabase } from '../../lib/supabase.js';
 import { sendEmail, orderEmailHtml } from '../../lib/email.js';
-import { orderTrackLink } from '../../lib/tracking.js';
+import { orderInvoiceLink, orderTrackLink } from '../../lib/tracking.js';
+import { issueInvoice } from '../../lib/invoice.js';
 import { partnerMessage } from '../../lib/partner.js';
 import { env as cfEnv } from 'cloudflare:workers';
 
@@ -46,6 +47,10 @@ export async function POST({ request }) {
       if (stockErr) throw stockErr;
     }
 
+    // Number the invoice now, in order of payment. The payment is already saved, so a problem here
+    // must not fail the order; the number is then given when the invoice is first opened.
+    try { await issueInvoice(supabase, order.id); } catch (e) { console.log('Invoice number failed:', e?.message); }
+
     const { data: orderItems } = await supabase
       .from('order_items')
       .select('sku,name,quantity,unit_price,partner_product_id')
@@ -67,6 +72,7 @@ export async function POST({ request }) {
       state: order.state,
       pincode: order.pincode,
       track_link: orderTrackLink(order),
+      invoice_link: orderInvoiceLink({ ...order, payment_status: 'paid', order_status: 'confirmed' }),
     });
     await sendEmail({ to: order.email, subject: `Order Confirmed — ${order.order_number}`, html: emailHtml });
     const adminEmail = (cfEnv.ADMIN_NOTIFY_EMAIL || '').trim();
@@ -77,7 +83,7 @@ export async function POST({ request }) {
       await sendEmail({ to: adminEmail, subject: `New Order — ${order.order_number}`, html: adminHtml });
     }
 
-    return json(200, { order_number: order.order_number });
+    return json(200, { order_number: order.order_number, track_token: order.track_token });
   } catch (e) {
     return json(500, { error: e?.message || 'Payment verification failed.' });
   }

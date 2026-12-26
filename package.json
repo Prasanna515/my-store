@@ -6,7 +6,8 @@
   "dependencies": {
     "astro": "^7.4.0",
     "@astrojs/cloudflare": "~14.4.11",
-    "@supabase/supabase-js": "latest"
+    "@supabase/supabase-js": "latest",
+    "pdf-lib": "^1.17.1"
   },
   "devDependencies": { "wrangler": "latest" }
 }
