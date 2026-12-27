@@ -5,6 +5,9 @@ import { createClient, dbStore } from './shiprocket.js';
 import { saveTracking } from './tracking.js';
 
 const CHECK_EVERY_MS = 10 * 60 * 1000; // also keeps two runs at once from handling the same parcel
+// After a refused login the timer waits this much longer than a person on /admin/ship has to,
+// so that it does not keep Shiprocket's block on the API user going.
+const LOGIN_EXTRA_WAIT_MS = 6 * 60 * 60 * 1000;
 const GIVE_UP_MS = 45 * 24 * 60 * 60 * 1000;
 
 const ON_THE_WAY = /^(picked up|shipped|in transit|out for delivery|undelivered|delayed|misrouted|reached (at )?destination hub|reached warehouse)\b/i;
@@ -47,7 +50,7 @@ export async function updateShipmentStatuses(db, { site }, { client, save = save
     const email = (cfEnv.SHIPROCKET_EMAIL || '').trim();
     const password = (cfEnv.SHIPROCKET_PASSWORD || '').trim();
     if (!email || !password) return { skipped: 'Shiprocket is not connected' };
-    client = createClient({ email, password, store: dbStore(db) });
+    client = createClient({ email, password, store: dbStore(db), extraWaitMs: LOGIN_EXTRA_WAIT_MS });
   }
 
   const before = (ms) => new Date(Date.now() - ms).toISOString();

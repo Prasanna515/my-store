@@ -30,7 +30,7 @@ function errorText(data, status) {
   return [data?.message, details, awb].filter((s) => typeof s === 'string' && s).join(' ') || `Shiprocket answered with error ${status}.`;
 }
 
-export function createClient({ email, password, fetchFn = (...a) => fetch(...a), store }) {
+export function createClient({ email, password, fetchFn = (...a) => fetch(...a), store, extraWaitMs = 0 }) {
   if (!email || !password) {
     throw new ShiprocketError('Shiprocket is not connected yet. Add SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD as Secrets in Cloudflare > Settings > Variables and Secrets.');
   }
@@ -63,8 +63,9 @@ export function createClient({ email, password, fetchFn = (...a) => fetch(...a),
 
   async function getToken() {
     const s = await store.get();
-    if (!s || s.id !== (await sessionId()) || s.until < Date.now()) return login();
-    if (s.error) throw new ShiprocketError(`${s.error} The next try is possible after ${Math.ceil((s.until - Date.now()) / 60000)} minutes.`);
+    const until = s?.error ? s.until + extraWaitMs : s?.until;
+    if (!s || s.id !== (await sessionId()) || until < Date.now()) return login();
+    if (s.error) throw new ShiprocketError(`${s.error} The next try is possible after ${Math.ceil((until - Date.now()) / 60000)} minutes.`);
     return s.token;
   }
 
