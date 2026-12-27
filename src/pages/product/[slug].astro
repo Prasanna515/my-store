@@ -4,12 +4,16 @@ import { getSupabase, rupees } from '../../lib/supabase.js';
 import { BRAND } from '../../lib/brand.js';
 import { shippingFor, PARTNER_SHIPPING } from '../../lib/shipping.js';
 import ProductGrid from '../../components/ProductGrid.astro';
+import Reviews from '../../components/Reviews.astro';
+import Stars from '../../components/Stars.astro';
+import { productReviews } from '../../lib/reviews.js';
 import { siteUrl, productLd, breadcrumbLd, snippet, fitSentences } from '../../lib/seo.js';
 
 const { slug } = Astro.params;
 let p = null;
 let debugError = null;
 let category = null, parentCat = null, shipping = null, related = [];
+let reviews = { list: [], count: 0, average: 0 };
 const base = siteUrl(Astro.url);
 try {
   const supabase = getSupabase();
@@ -17,10 +21,12 @@ try {
   if (error) throw error;
   p = data;
   if (p) {
-    const [catRes, setRes] = await Promise.all([
+    const [catRes, setRes, found] = await Promise.all([
       supabase.from('store_categories').select('id,name,slug,parent_id'),
       supabase.from('settings').select('flat_shipping,free_shipping_above').limit(1).maybeSingle(),
+      p.partner ? reviews : productReviews(supabase, p.id, BRAND.key),
     ]);
+    reviews = found;
     const cats = catRes.data ?? [];
     category = cats.find((c) => c.id === p.category_id) || null;
     parentCat = category?.parent_id ? cats.find((c) => c.id === category.parent_id) : null;
@@ -55,7 +61,7 @@ const crumbs = [{ name: 'Home', path: '/' }];
 if (parentCat) crumbs.push({ name: parentCat.name, path: `/category/${parentCat.slug}` });
 if (category) crumbs.push({ name: category.name, path: `/category/${category.slug}` });
 if (p) crumbs.push({ name: p.name, path: `/product/${p.slug}` });
-const ld = p ? [productLd(base, p, { shippingRupees: shipping, categoryName: category?.name }), breadcrumbLd(base, crumbs)] : [];
+const ld = p ? [productLd(base, p, { shippingRupees: shipping, categoryName: category?.name, reviews }), breadcrumbLd(base, crumbs)] : [];
 const waText = p ? encodeURIComponent(`Hi ${BRAND.name}, I have a question about: ${p.name} (SKU ${p.sku})`) : '';
 ---
 <Layout title={pageTitle} description={metaDesc} image={p?.image_url} ogType={p ? 'product' : 'website'} noindex={!p} jsonLd={ld}>
@@ -72,6 +78,7 @@ const waText = p ? encodeURIComponent(`Hi ${BRAND.name}, I have a question about
     <div>
       <h1 style="margin-top:0">{p.name}</h1>
       <p style="color:var(--muted)">SKU: {p.sku}{p.brand && ` · Brand: ${p.brand}`}</p>
+      {reviews.count > 0 && <p><a href="#reviews"><Stars rating={reviews.average} /> {reviews.average} ({reviews.count} {reviews.count === 1 ? 'review' : 'reviews'})</a></p>}
       <p style="font-size:24px"><span class="price">{rupees(p.selling_price)}</span>
         {off > 0 && <><span class="mrp">{rupees(p.mrp)}</span> <span class="off">{off}% off</span></>}</p>
       <p style="color:var(--muted);font-size:13px">Inclusive of GST</p>
@@ -104,6 +111,7 @@ const waText = p ? encodeURIComponent(`Hi ${BRAND.name}, I have a question about
     </div>
   </div>
   )}
+  <Reviews reviews={reviews} />
   {related.length > 0 && (
     <section>
       <h2 style="margin:28px 0 12px;font-size:20px">More {category ? category.name.toLowerCase() : 'parts'}

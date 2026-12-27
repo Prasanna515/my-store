@@ -1,0 +1,103 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { BRAND } from '../lib/brand.js';
+---
+<Layout title={`Write a review | ${BRAND.name}`} noindex>
+  <div style="max-width:560px;margin:0 auto">
+    <h1 style="margin-bottom:6px">Write a review</h1>
+    <p id="review-status" role="status">Loading your order…</p>
+    <div id="review-items"></div>
+  </div>
+  <style is:global>
+    .review-card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+    .review-head { display:flex; gap:12px; align-items:center; margin-bottom:10px; }
+    .review-head img { width:64px; height:64px; object-fit:contain; border:1px solid var(--line); border-radius:8px; background:#fff; flex-shrink:0; }
+    .review-card fieldset { border:0; padding:0; margin:0 0 10px; }
+    .review-card legend { font-size:14px; padding:0; }
+    /* Highest star first in the page, shown right to left, so "~" can colour the lower stars. */
+    .review-stars { display:inline-flex; flex-direction:row-reverse; }
+    .review-stars input { position:absolute; opacity:0; width:1px; height:1px; }
+    .review-stars label { font-size:38px; line-height:1; padding:2px 5px; color:#cbd5e1; cursor:pointer; }
+    .review-stars input:checked ~ label { color:#b45309; }
+    @media (hover:hover) { .review-stars label:hover, .review-stars label:hover ~ label { color:#d97706; } }
+    .review-stars input:focus-visible + label { outline:2px solid var(--brand); border-radius:6px; }
+    .review-card textarea, .review-card input[type=text] { width:100%; box-sizing:border-box; padding:10px; border:1px solid var(--line); border-radius:8px; font:inherit; margin:4px 0 12px; }
+    .review-msg { margin:10px 0 0; font-size:14px; }
+  </style>
+  <script>
+    const status = document.getElementById('review-status');
+    const root = document.getElementById('review-items');
+    const token = new URLSearchParams(location.search).get('t') || '';
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function cardHtml(item, name) {
+      const id = item.product_id;
+      const r = item.review;
+      const stars = [5, 4, 3, 2, 1]
+        .map(
+          (n) =>
+            `<input type="radio" name="rating" value="${n}" id="s${id}-${n}" required ${r?.rating === n ? 'checked' : ''}/><label for="s${id}-${n}" title="${n} out of 5"><span aria-hidden="true">★</span><span style="position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden">${n} out of 5</span></label>`
+        )
+        .join('');
+      return `
+        <form class="review-card" data-id="${id}">
+          <div class="review-head">${item.image_url ? `<img src="${esc(item.image_url)}" alt="" />` : ''}<b>${esc(item.name)}</b></div>
+          <fieldset><legend>Your rating</legend><div class="review-stars">${stars}</div></fieldset>
+          <label>Your review (optional)
+            <textarea name="comment" rows="4" maxlength="1000" placeholder="What did you use it for? Did it work well?">${esc(r?.comment)}</textarea>
+          </label>
+          <label>Name to show
+            <input type="text" name="name" maxlength="40" required value="${esc(r?.reviewer_name || name)}" />
+          </label>
+          <button type="submit" class="btn">${r ? 'Update review' : 'Post review'}</button>
+          <p class="review-msg" role="status"></p>
+        </form>`;
+    }
+
+    async function save(e) {
+      e.preventDefault();
+      const form = e.target;
+      const btn = form.querySelector('button');
+      const msg = form.querySelector('.review-msg');
+      const fd = new FormData(form);
+      btn.disabled = true;
+      msg.style.color = '';
+      msg.textContent = 'Saving…';
+      try {
+        const res = await fetch('/api/review', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ t: token, product_id: Number(form.dataset.id), rating: Number(fd.get('rating')), comment: fd.get('comment'), name: fd.get('name') }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        msg.style.color = '#15803d';
+        msg.textContent = data.message;
+        btn.textContent = 'Update review';
+      } catch (err) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = err.message || 'Could not save your review. Please try again.';
+      }
+      btn.disabled = false;
+    }
+
+    async function init() {
+      try {
+        const res = await fetch(`/api/review?t=${encodeURIComponent(token)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        if (!data.items.length) throw new Error('There is nothing to review in this order.');
+        status.textContent = `Order ${data.order_number}. Your review and the name you choose are shown on the product page.`;
+        root.innerHTML = data.items.map((i) => cardHtml(i, data.name)).join('');
+        root.querySelectorAll('form').forEach((f) => f.addEventListener('submit', save));
+      } catch (e) {
+        status.style.color = '#b91c1c';
+        status.textContent = e.message || 'Something went wrong. Please try again.';
+      }
+    }
+    init();
+  </script>
+</Layout>

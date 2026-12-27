@@ -1,0 +1,63 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Stars from '../../components/Stars.astro';
+import { BRAND } from '../../lib/brand.js';
+import { verifySessionValue, COOKIE } from '../../lib/admin-auth.js';
+import { getServiceSupabase } from '../../lib/supabase.js';
+
+const authed = await verifySessionValue(Astro.cookies.get(COOKIE)?.value).catch(() => false);
+if (!authed) return Astro.redirect('/admin/login');
+
+// Both shops' reviews, newest first.
+const { data: reviews, error } = await getServiceSupabase()
+  .from('product_reviews')
+  .select('*,products(name,slug),orders(order_number)')
+  .order('created_at', { ascending: false })
+  .limit(200);
+const shop = { roboelectrixx: 'RoboElectrixx', robo9: 'ROBO9' };
+const label = { published: 'On the product page', held: 'Waiting for you: has a link, email or phone number', hidden: 'Hidden' };
+const date = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+---
+<Layout title={`Reviews | ${BRAND.name}`} noindex>
+  <p><a href="/admin" style="color:var(--brand)">← Admin</a></p>
+  <h1>Customer reviews</h1>
+  <p style="color:var(--muted);font-size:14px;max-width:640px">
+    Reviews go on the product page by themselves. Hide one only for abuse, spam or private details.
+    Leave honest low ratings: customers trust a shop more when they see them.
+  </p>
+  {error && <p style="color:#b91c1c">Could not load reviews: {error.message}</p>}
+  {!error && !reviews.length && <p>No reviews yet.</p>}
+  {reviews?.map((r) => (
+    <div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:10px">
+      <div><Stars rating={r.rating} /> <b>{r.products?.name}</b></div>
+      <div style="font-size:13px;color:var(--muted);margin-top:4px">{r.reviewer_name} · {r.orders?.order_number} · {shop[r.site] || r.site} · {date(r.created_at)}</div>
+      {r.comment && <p style="margin:8px 0;white-space:pre-line;overflow-wrap:anywhere">{r.comment}</p>}
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px">
+        <button class="review-toggle" data-id={r.id} data-status={r.status === 'published' ? 'hidden' : 'published'}>{r.status === 'published' ? 'Hide' : 'Show'}</button>
+        <span style={`font-size:13px;${r.status === 'held' ? 'color:#b45309;font-weight:600' : 'color:var(--muted)'}`}>{label[r.status]}</span>
+      </div>
+    </div>
+  ))}
+  <script>
+    document.querySelectorAll('.review-toggle').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        const note = btn.nextElementSibling;
+        try {
+          const res = await fetch('/api/admin/review', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: Number(btn.dataset.id), status: btn.dataset.status }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error);
+          location.reload();
+        } catch (e) {
+          note.style.color = '#b91c1c';
+          note.textContent = e.message || 'Could not save.';
+          btn.disabled = false;
+        }
+      });
+    });
+  </script>
+</Layout>

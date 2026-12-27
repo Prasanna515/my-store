@@ -1,6 +1,7 @@
 import { getServiceSupabase } from '../../lib/supabase.js';
 import { trackingInfo } from '../../lib/couriers.js';
 import { canInvoice } from '../../lib/invoice-rules.js';
+import { canReview } from '../../lib/reviews.js';
 
 export const prerender = false;
 
@@ -30,7 +31,7 @@ export async function GET({ url }) {
     ).maybeSingle();
     if (error) throw error;
     if (!data) return json(404, { error: "No matching order found. Check your order number and phone number." });
-    return json(200, { order: { ...data, tracking: trackingInfo(data), has_invoice: canInvoice(data) } });
+    return json(200, { order: { ...data, tracking: trackingInfo(data), has_invoice: canInvoice(data), can_review: canReview(data) } });
   } catch (e) {
     return json(500, { error: e?.message || 'Something went wrong.' });
   }

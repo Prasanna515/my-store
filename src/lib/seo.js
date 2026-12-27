@@ -99,7 +99,7 @@ export function breadcrumbLd(base, items) {
   };
 }
 
-export function productLd(base, p, { shippingRupees, categoryName } = {}) {
+export function productLd(base, p, { shippingRupees, categoryName, reviews } = {}) {
   const url = `${base}/product/${p.slug}`;
   const offer = {
     '@type': 'Offer',
@@ -142,6 +142,17 @@ export function productLd(base, p, { shippingRupees, categoryName } = {}) {
     category: categoryName || undefined,
     offers: offer,
   };
+  // The same reviews the visitor sees on the page.
+  if (reviews?.count) {
+    ld.aggregateRating = { '@type': 'AggregateRating', ratingValue: reviews.average, reviewCount: reviews.count };
+    ld.review = reviews.list.slice(0, 5).map((r) => ({
+      '@type': 'Review',
+      author: { '@type': 'Person', name: r.reviewer_name },
+      datePublished: r.created_at.slice(0, 10),
+      reviewRating: { '@type': 'Rating', ratingValue: r.rating, bestRating: 5 },
+      reviewBody: r.comment || undefined,
+    }));
+  }
   return ld;
 }
 

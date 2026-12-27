@@ -1,0 +1,6 @@
+---
+// Filled and empty stars for a rating, rounded to the nearest whole star.
+const { rating } = Astro.props;
+const full = Math.round(rating);
+---
+<span role="img" aria-label={`${rating} out of 5 stars`} style="letter-spacing:1px;white-space:nowrap"><span style="color:#b45309">{'★'.repeat(full)}</span><span style="color:#cbd5e1">{'★'.repeat(5 - full)}</span></span>

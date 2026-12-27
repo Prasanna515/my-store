@@ -92,6 +92,7 @@ const orderNumber = Astro.url.searchParams.get('order') || '';
             ${stepsHtml(o.order_status)}
             ${trackingHtml(o.tracking)}
             ${invoiceHtml(o, params)}
+            ${o.can_review && params.t ? `<p style="text-align:center;margin:12px 0 0"><a href="/review?t=${encodeURIComponent(params.t)}" style="font-weight:600;color:var(--brand)">Write a review</a></p>` : ''}
           </div>`;
         bindInvoice(params);
         return true;

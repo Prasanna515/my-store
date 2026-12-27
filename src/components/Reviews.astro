@@ -1,0 +1,22 @@
+---
+// Customer reviews on a product page. Shows nothing until the first review.
+import Stars from './Stars.astro';
+const { reviews } = Astro.props;
+const date = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+const SHOWN = 20;
+---
+{reviews.count > 0 && (
+  <section id="reviews" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;margin-top:20px;scroll-margin-top:120px">
+    <h2 style="margin:0 0 6px;font-size:20px">Customer reviews</h2>
+    <p style="margin:0 0 6px"><Stars rating={reviews.average} /> <b>{reviews.average}</b> out of 5 · {reviews.count} {reviews.count === 1 ? 'review' : 'reviews'}</p>
+    <p style="margin:0;font-size:13px;color:var(--muted)">Only customers who bought this item from us can review it.</p>
+    {reviews.list.slice(0, SHOWN).map((r) => (
+      <article style="border-top:1px solid var(--line);margin-top:14px;padding-top:14px">
+        <div><Stars rating={r.rating} /> <b style="margin-left:4px">{r.reviewer_name}</b></div>
+        <div style="font-size:13px;color:var(--muted);margin-top:2px">Verified buyer · {date(r.created_at)}</div>
+        {r.comment && <p style="margin:8px 0 0;white-space:pre-line;overflow-wrap:anywhere">{r.comment}</p>}
+      </article>
+    ))}
+    {reviews.count > SHOWN && <p style="font-size:13px;color:var(--muted);margin:14px 0 0">Showing the newest {SHOWN}.</p>}
+  </section>
+)}

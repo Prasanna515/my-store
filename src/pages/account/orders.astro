@@ -9,6 +9,7 @@ import Layout from '../../layouts/Layout.astro';
     import { getBrowserSupabase } from '../../lib/supabase-browser.js';
     import { trackingInfo } from '../../lib/couriers.js';
     import { canInvoice } from '../../lib/invoice-rules.js';
+    import { canReview } from '../../lib/reviews.js';
 
     function esc(s) {
       return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,6 +66,7 @@ import Layout from '../../layouts/Layout.astro';
             ${new Date(o.created_at).toLocaleDateString('en-IN')} · ${o.payment_method} (${o.payment_status}) · Status: <b>${o.order_status}</b>
           </div>${trackingHtml(o)}
           ${canInvoice(o) ? `<p style="margin:10px 0 0"><a href="/invoice?t=${o.track_token}" style="font-weight:600">Download invoice (PDF)</a></p>` : ''}
+          ${canReview(o) ? `<p style="margin:10px 0 0"><a href="/review?t=${o.track_token}" style="font-weight:600">Write a review</a></p>` : ''}
         </div>`
         )
         .join('');

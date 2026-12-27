@@ -14,7 +14,7 @@ const SITES = {
 };
 export const siteOf = (order) => SITES[order.site] || SITES[BRAND.key];
 
-const esc = (s) =>
+export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // Private link to one order's status page; the random token stands in for order number + phone.
