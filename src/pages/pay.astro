@@ -1,0 +1,118 @@
+---
+// Opened from the reminder mail: pay for an order that stopped before payment.
+import Layout from '../layouts/Layout.astro';
+import { env as cfEnv } from 'cloudflare:workers';
+import { BRAND } from '../lib/brand.js';
+import { getServiceSupabase, rupees } from '../lib/supabase.js';
+import { getPayableOrder } from '../lib/unpaid-reminder.js';
+
+let result = { state: 'error' };
+try {
+  result = await getPayableOrder(getServiceSupabase(), Astro.url.searchParams.get('t'));
+} catch (e) {
+  console.log('Pay page failed:', e?.message);
+}
+const { state, order, items } = result;
+const keyId = (cfEnv.RAZORPAY_KEY_ID || '').trim();
+const messages = {
+  error: 'We could not open your order just now. Please try again in a minute.',
+  missing: 'This payment link is not valid. Please open the link from your mail again.',
+  closed: 'This payment link has ended. You can place the order again in our shop.',
+  unavailable: 'Sorry, something in this order has sold out or its price has changed. You can place a new order in our shop.',
+};
+---
+<Layout title={`Complete your payment | ${BRAND.name}`} noindex>
+  <div style="max-width:480px;margin:40px auto;background:#fff;padding:28px;border-radius:10px;border:1px solid var(--line)">
+    {state === 'ok' && (
+      <>
+        <h1 style="margin-top:0">Complete your payment</h1>
+        <p>Order <b>{order.order_number}</b></p>
+        {items.map((i) => (
+          <div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)">
+            <span>{i.name} × {i.quantity}</span><span>{rupees(i.unit_price * i.quantity)}</span>
+          </div>
+        ))}
+        {Number(order.discount) > 0 && (
+          <div style="display:flex;justify-content:space-between;padding:8px 0"><span>Discount</span><span>−{rupees(order.discount)}</span></div>
+        )}
+        <div style="display:flex;justify-content:space-between;padding:8px 0">
+          <span>Shipping</span><span>{Number(order.shipping_charge) > 0 ? rupees(order.shipping_charge) : 'FREE'}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:8px 0;font-weight:700"><span>Total</span><span>{rupees(order.total)}</span></div>
+        <p style="color:var(--muted);font-size:14px">Delivery to {order.city}, {order.state} - {order.pincode}</p>
+        <p id="pay-msg" role="alert" style="color:#b91c1c"></p>
+        <button
+          id="pay-btn"
+          class="btn"
+          style="width:100%"
+          data-key={keyId}
+          data-shop={BRAND.name}
+          data-order={order.razorpay_order_id}
+          data-amount={Math.round(Number(order.total) * 100)}
+          data-name={order.customer_name}
+          data-email={order.email}
+          data-phone={order.phone}
+          data-products={JSON.stringify(items.map((i) => i.partner_product_id ?? i.product_id))}
+        >Pay {rupees(order.total)}</button>
+      </>
+    )}
+    {state === 'paid' && (
+      <>
+        <h1 style="margin-top:0">Already paid</h1>
+        <p>We have received the payment for order <b>{order.order_number}</b>. Thank you!</p>
+        <a class="btn" href={`/track-order?t=${order.track_token}`}>Track this order</a>
+      </>
+    )}
+    {messages[state] && (
+      <>
+        <h1 style="margin-top:0">Complete your payment</h1>
+        <p>{messages[state]}</p>
+        <a class="btn" href="/">Go to the shop</a>
+      </>
+    )}
+    <p style="color:var(--muted);font-size:14px;margin-bottom:0">Need help? WhatsApp or call {BRAND.phone}.</p>
+  </div>
+
+  <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
+  <script>
+    import { removeFromCart } from '../lib/cart-client.js';
+
+    const btn = document.getElementById('pay-btn');
+    btn?.addEventListener('click', () => {
+      const msg = document.getElementById('pay-msg');
+      const d = btn.dataset;
+      msg.textContent = '';
+      if (typeof Razorpay === 'undefined') {
+        msg.textContent = 'The payment page did not load. Please check your internet and reload.';
+        return;
+      }
+      btn.disabled = true;
+      new Razorpay({
+        key: d.key,
+        amount: d.amount,
+        currency: 'INR',
+        order_id: d.order,
+        name: d.shop,
+        prefill: { name: d.name, email: d.email, contact: d.phone },
+        handler: async (response) => {
+          try {
+            const res = await fetch('/api/verify-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(response),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error);
+            JSON.parse(d.products).forEach((id) => removeFromCart(id));
+            location.href = `/order-confirmation?order=${encodeURIComponent(data.order_number)}&t=${encodeURIComponent(data.track_token || '')}`;
+          } catch (e) {
+            // Leave the button off: the money may already have been taken, and our timer will find it.
+            msg.textContent = `${e.message || 'Could not confirm the payment.'} Please do not pay again. We will check it and mail you.`;
+          }
+        },
+        modal: { ondismiss: () => { btn.disabled = false; } },
+        theme: { color: '#0b5ed7' },
+      }).open();
+    });
+  </script>
+</Layout>
