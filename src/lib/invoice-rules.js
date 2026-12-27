@@ -104,12 +104,13 @@ export function invoiceSums(order, items, sellerStateCode) {
     gross: paise(i.unit_price) * i.quantity,
     discount: 0,
     partner: i.partner_product_id != null,
+    listPrice: i.list_price != null ? paise(i.list_price) : 0, // set when sold at the bulk price
   }));
 
-  // Coupons count for our own items only; share the discount by value, last line takes the rounding.
+  // Coupons count for our own items not already at a bulk price; share the discount by value, last line takes the rounding.
   let left = paise(order.discount);
   if (left > 0) {
-    const own = lines.filter((l) => !l.partner);
+    const own = lines.filter((l) => !l.partner && !l.listPrice);
     const share = own.length ? own : lines;
     const base = share.reduce((s, l) => s + l.gross, 0);
     const total = left;
