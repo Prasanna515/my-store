@@ -162,7 +162,7 @@ export async function invoicePdf({ order, items, seller, logo }) {
   tableHead();
   for (const l of lines) {
     const name = wrap(l.name, nameW, 8.5);
-    const small = [l.sku && `SKU ${l.sku}`, l.hsn && `HSN ${l.hsn}`].filter(Boolean).join('  |  ');
+    const small = [l.sku && `SKU ${l.sku}`, l.hsn && `HSN ${l.hsn}`, l.listPrice && `Bulk price (normal ${money(l.listPrice)})`].filter(Boolean).join('  |  ');
     const h = Math.max(name.length * 11 + (small ? 10 : 0), cols.some((c) => c[3]) ? 21 : 11) + 9;
     if (y - h < M + 30) { newPage(); tableHead(); }
     let yy = y - 13;

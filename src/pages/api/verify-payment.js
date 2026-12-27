@@ -53,7 +53,7 @@ export async function POST({ request }) {
 
     const { data: orderItems } = await supabase
       .from('order_items')
-      .select('sku,name,quantity,unit_price,partner_product_id')
+      .select('sku,name,quantity,unit_price,list_price,partner_product_id')
       .eq('order_id', order.id);
 
     const emailHtml = orderEmailHtml({
