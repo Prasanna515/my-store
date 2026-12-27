@@ -2,7 +2,7 @@ import { env as cfEnv } from 'cloudflare:workers';
 import { verifySessionValue, COOKIE } from '../../../lib/admin-auth.js';
 import { getServiceSupabase } from '../../../lib/supabase.js';
 import { saveTracking } from '../../../lib/tracking.js';
-import { createClient, parsePackage, shipBlocker, bookShipment, ShiprocketError } from '../../../lib/shiprocket.js';
+import { createClient, dbStore, parsePackage, shipBlocker, bookShipment, ShiprocketError } from '../../../lib/shiprocket.js';
 
 export const prerender = false;
 
@@ -25,7 +25,7 @@ export async function POST({ request, cookies }) {
     if (itemsErr) throw itemsErr;
     if (!items.length) return json(400, { error: 'Zbotic ships every item in this order. Send them the order instead (Admin > View).' });
 
-    const client = createClient({ email: (cfEnv.SHIPROCKET_EMAIL || '').trim(), password: (cfEnv.SHIPROCKET_PASSWORD || '').trim() });
+    const client = createClient({ email: (cfEnv.SHIPROCKET_EMAIL || '').trim(), password: (cfEnv.SHIPROCKET_PASSWORD || '').trim(), store: dbStore(db) });
 
     if (body.action === 'couriers') {
       const blocked = shipBlocker(order);

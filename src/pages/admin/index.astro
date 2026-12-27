@@ -11,7 +11,7 @@ if (!authed) return Astro.redirect('/admin/login');
 
 const supabase = getServiceSupabase();
 const { data: settings } = await supabase.from('settings').select('*').eq('id', 1).single();
-const { data: orders } = await supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(50);
+const { data: orders } = await supabase.from('orders').select('*, shipments(courier_status)').order('created_at', { ascending: false }).limit(50);
 const mailDate = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 const statuses = ['placed', 'confirmed', 'shipped', 'delivered', 'cancelled', 'returned'];
 ---
@@ -134,6 +134,7 @@ const statuses = ['placed', 'confirmed', 'shipped', 'delivered', 'cancelled', 'r
                 {o.payment_status === 'paid' && o.order_status === 'confirmed' && <a class="ship-link" href={`/admin/ship?order=${o.id}`}>Ship</a>}
                 {(o.invoice_number || canInvoice(o)) && <a class="ship-link" href={`/invoice?order_id=${o.id}`}>Invoice</a>}
               </div>
+              {o.shipments?.courier_status && <div class="courier-status">Shiprocket: {o.shipments.courier_status}</div>}
               <div class="order-msg" data-id={o.id}>{o.tracking_email_at ? `Tracking emailed ${mailDate(o.tracking_email_at)}` : ''}</div>
             </td>
           </tr>
@@ -160,6 +161,7 @@ const statuses = ['placed', 'confirmed', 'shipped', 'delivered', 'cancelled', 'r
     .ship-link { padding:7px 12px; font-size:14px; border-radius:6px; background:#fff; color:var(--navy); border:1px solid #94a3b8; text-align:center; }
     .view-order-btn { background:#fff; color:var(--navy); border:1px solid #94a3b8; }
     .view-order-btn:hover { background:#eef2f7; }
+    .courier-status { font-size:12px; margin-top:5px; max-width:150px; overflow-wrap:anywhere; }
     .order-msg { font-size:12px; color:var(--muted); margin-top:5px; max-width:150px; overflow-wrap:anywhere; }
     @media (max-width:600px) { .action-btns { flex-direction:column; } .order-msg { max-width:84px; } }
   </style>

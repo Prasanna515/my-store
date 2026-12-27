@@ -6,25 +6,21 @@ const LOCK_MS = 2 * 60 * 1000;
 
 const RETRY_MS = 30 * 60 * 1000;
 
-// Shiprocket blocks the API user after too many logins, so one login is shared by every
-// Worker instance through a named cache (not reachable from the web), and a failed login
-// is remembered for a while instead of being repeated on each click.
-let memory = null; // { id, token, until } or { id, error, until }
-const CACHE_KEY = 'https://shiprocket.internal/session';
-
-const cacheStore = {
-  async get() {
-    if (memory) return memory;
-    const hit = await (await caches.open('shiprocket')).match(CACHE_KEY).catch(() => null);
-    return hit ? hit.json() : null;
-  },
-  async set(session) {
-    memory = session;
-    const seconds = Math.floor((session.until - Date.now()) / 1000);
-    const res = new Response(JSON.stringify(session), { headers: { 'Cache-Control': `max-age=${seconds}` } });
-    await (await caches.open('shiprocket')).put(CACHE_KEY, res).catch(() => {});
-  },
-};
+// Shiprocket blocks the API user after too many logins, so both shops share one login, kept in
+// the server-only job_keys table. A failed login is remembered for a while, not repeated.
+export function dbStore(db) {
+  return {
+    async get() {
+      const { data, error } = await db.from('job_keys').select('key').eq('name', 'shiprocket').maybeSingle();
+      if (error) throw error;
+      return data ? JSON.parse(data.key) : null;
+    },
+    async set(session) {
+      const { error } = await db.from('job_keys').upsert({ name: 'shiprocket', key: JSON.stringify(session) });
+      if (error) throw error;
+    },
+  };
+}
 
 export class ShiprocketError extends Error {}
 
@@ -34,7 +30,7 @@ function errorText(data, status) {
   return [data?.message, details, awb].filter((s) => typeof s === 'string' && s).join(' ') || `Shiprocket answered with error ${status}.`;
 }
 
-export function createClient({ email, password, fetchFn = (...a) => fetch(...a), store = cacheStore }) {
+export function createClient({ email, password, fetchFn = (...a) => fetch(...a), store }) {
   if (!email || !password) {
     throw new ShiprocketError('Shiprocket is not connected yet. Add SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD as Secrets in Cloudflare > Settings > Variables and Secrets.');
   }
@@ -100,6 +96,10 @@ export function createClient({ email, password, fetchFn = (...a) => fetch(...a),
     },
     createOrder: (payload) => call('POST', '/orders/create/adhoc', payload),
     assignAwb: (shipment_id, courier_id) => call('POST', '/courier/assign/awb', { shipment_id, courier_id }),
+    async trackStatus(awb) {
+      const d = await call('GET', `/courier/track/awb/${encodeURIComponent(awb)}`);
+      return d?.tracking_data?.shipment_track?.[0]?.current_status || null;
+    },
     requestPickup: (shipment_id) => call('POST', '/courier/generate/pickup', { shipment_id: [shipment_id] }),
     label: (shipment_id) => call('POST', '/courier/generate/label', { shipment_id: [shipment_id] }),
   };
