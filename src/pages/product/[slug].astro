@@ -2,6 +2,7 @@
 import Layout from '../../layouts/Layout.astro';
 import { getSupabase, rupees } from '../../lib/supabase.js';
 import { BRAND } from '../../lib/brand.js';
+import { BULK, bulkPrice, rupees as exactRupees } from '../../lib/bulk.js';
 import { shippingFor, PARTNER_SHIPPING } from '../../lib/shipping.js';
 import ProductGrid from '../../components/ProductGrid.astro';
 import Reviews from '../../components/Reviews.astro';
@@ -62,6 +63,7 @@ if (parentCat) crumbs.push({ name: parentCat.name, path: `/category/${parentCat.
 if (category) crumbs.push({ name: category.name, path: `/category/${category.slug}` });
 if (p) crumbs.push({ name: p.name, path: `/product/${p.slug}` });
 const ld = p ? [productLd(base, p, { shippingRupees: shipping, categoryName: category?.name, reviews }), breadcrumbLd(base, crumbs)] : [];
+const bulk = p && !p.partner && p.stock >= BULK.minQty;
 const waText = p ? encodeURIComponent(`Hi ${BRAND.name}, I have a question about: ${p.name} (SKU ${p.sku})`) : '';
 ---
 <Layout title={pageTitle} description={metaDesc} image={p?.image_url} ogType={p ? 'product' : 'website'} noindex={!p} jsonLd={ld}>
@@ -96,6 +98,12 @@ const waText = p ? encodeURIComponent(`Hi ${BRAND.name}, I have a question about
           <span id="add-msg" style="margin-left:10px;color:#15803d"></span>
         </div>
       )}
+      {bulk && (
+        <div style="margin-top:14px;padding:10px 14px;border:1px solid #bbf7d0;background:#f0fdf4;color:#14532d;border-radius:8px;font-size:14px">
+          <b>Bulk price: {exactRupees(bulkPrice(p.selling_price))} each</b> when you buy {BULK.minQty} or more ({BULK.percentOff}% off)
+          <div id="bulk-total" data-price={p.selling_price} style="margin-top:4px">Taken off automatically in your cart.</div>
+        </div>
+      )}
       <a href={`https://wa.me/${BRAND.phoneRaw}?text=${waText}`} target="_blank" rel="noopener" style="display:inline-block;margin-top:14px;color:#128c7e;font-weight:600">💬 Ask about this part on WhatsApp</a>
       <ul style="list-style:none;padding:14px 0 0;margin:16px 0 0;border-top:1px solid var(--line);display:grid;gap:8px;font-size:14px;color:var(--muted)">
         {p.partner
@@ -121,6 +129,7 @@ const waText = p ? encodeURIComponent(`Hi ${BRAND.name}, I have a question about
   )}
   <script>
     import { addToCart } from '../../lib/cart-client.js';
+    import { priceLine, rupees } from '../../lib/bulk.js';
     import { getBrowserSupabase } from '../../lib/supabase-browser.js';
 
     const wrap = document.getElementById('add-to-cart');
@@ -133,10 +142,21 @@ const waText = p ? encodeURIComponent(`Hi ${BRAND.name}, I have a question about
         if (!val || val < 1) val = 1;
         if (val > max) val = max;
         qtyInput.value = val;
+        showBulkTotal();
         return val;
       };
+      const bulkTotal = document.getElementById('bulk-total');
+      function showBulkTotal() {
+        if (!bulkTotal) return;
+        const qty = Math.min(parseInt(qtyInput.value) || 1, parseInt(qtyInput.max) || 9999);
+        const line = priceLine({ price: Number(bulkTotal.dataset.price), qty });
+        bulkTotal.textContent = line.bulk
+          ? `${qty} pieces: ${rupees(line.amount)} instead of ${rupees(line.list)}`
+          : 'Taken off automatically in your cart.';
+      }
       qtyInput?.addEventListener('input', () => {
         qtyInput.value = qtyInput.value.replace(/[^0-9]/g, '');
+        showBulkTotal();
       });
       qtyInput?.addEventListener('blur', clampQty);
 

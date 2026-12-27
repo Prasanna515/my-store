@@ -1,4 +1,5 @@
 import { env as cfEnv } from 'cloudflare:workers';
+import { rupees } from './bulk.js';
 
 // Sends an email via the Resend API. Silently no-ops (and logs) if not
 // configured yet, so a missing email setup never breaks checkout itself.
@@ -31,12 +32,11 @@ export function orderEmailHtml({
   order_number, customer_name, items, subtotal, shipping_charge, cod_fee, total, discount, coupon_code,
   payment_method, address_line, city, state, pincode, track_link, invoice_link,
 }) {
-  const rupees = (n) => '₹' + Number(n).toLocaleString('en-IN');
   const rows = (items || [])
     .map(
       (i) => `
     <tr>
-      <td style="padding:6px 8px;border-bottom:1px solid #eee">${i.name}</td>
+      <td style="padding:6px 8px;border-bottom:1px solid #eee">${i.name}${i.list_price ? `<br/><span style="color:#15803d;font-size:12px">Bulk price (normal ${rupees(i.list_price)})</span>` : ''}</td>
       <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:center">${i.quantity}</td>
       <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right">${rupees(i.unit_price)}</td>
     </tr>`

@@ -365,7 +365,7 @@ const statuses = ['placed', 'confirmed', 'shipped', 'delivered', 'cancelled', 'r
                   <td style="padding:4px 8px;border-bottom:1px solid #e5e7eb">${escapeHtml(it.sku)}</td>
                   <td style="padding:4px 8px;border-bottom:1px solid #e5e7eb">${escapeHtml(it.name)}</td>
                   <td style="padding:4px 8px;border-bottom:1px solid #e5e7eb;text-align:center">${it.quantity}</td>
-                  <td style="padding:4px 8px;border-bottom:1px solid #e5e7eb;text-align:right">${rupeesClient(it.unit_price)}</td>
+                  <td style="padding:4px 8px;border-bottom:1px solid #e5e7eb;text-align:right">${rupeesClient(it.unit_price)}${it.list_price ? `<br/><small style="color:#15803d">Bulk price (normal ${rupeesClient(it.list_price)})</small>` : ''}</td>
                   <td style="padding:4px 8px;border-bottom:1px solid #e5e7eb;text-align:right">${rupeesClient(it.unit_price * it.quantity)}</td>
                 </tr>`
               )

@@ -1,11 +1,13 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { BULK } from '../lib/bulk.js';
 const faqs = [
   { q: 'What payment methods do you accept?', a: 'We accept UPI, credit/debit cards, net banking and wallets, all processed securely by Razorpay. Cash on Delivery is not available.' },
   { q: 'How long does delivery take?', a: 'Orders are typically shipped within 1–2 business days and delivered within 4–7 business days across India, depending on your location.' },
   { q: 'Can I cancel or return an order?', a: 'Please see our Shipping & Refund Policy page for details on cancellations, returns, and refunds.' },
   { q: 'How do I track my order?', a: 'Use the "Track Your Order" link in the footer with your order number and phone number.' },
-  { q: 'Is shipping free?', a: 'Yes, shipping is free on orders of \u20b9499 and above. Smaller orders pay a flat \u20b949 shipping charge, shown at checkout.' },
+  { q: 'Is there a bulk price?', a: `Yes. Buy ${BULK.minQty} or more of the same item and each piece is ${BULK.percentOff}% off, taken off automatically in your cart. It does not apply to items that ship from our partner warehouse, and it cannot be combined with a coupon on the same item.` },
+  { q: 'Is shipping free?', a: 'Yes, shipping is free on orders of \u20b9499 and above. Smaller orders pay a flat \u20b980 shipping charge, shown at checkout.' },
 ];
 ---
 <Layout title="FAQ | ROBO9">

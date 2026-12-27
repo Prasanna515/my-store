@@ -1,5 +1,5 @@
 -- Shared Supabase database (both shops). Customer reviews of our own products (never partner items)
--- and the one-time mail that asks for them. Run BEFORE deploying the product-reviews branch.
+-- and the one-time mail that asks for them. Run once, BEFORE deploying the product-reviews branch.
 
 -- When the parcel arrived. Set by the database whichever page or job marks the order delivered.
 alter table public.orders
@@ -17,8 +17,7 @@ begin
   end if;
   return new;
 end $function$;
-drop trigger if exists orders_set_delivered_at on public.orders;
-create trigger orders_set_delivered_at before update on public.orders
+create or replace trigger orders_set_delivered_at before update on public.orders
   for each row execute function public.set_delivered_at();
 
 -- The one real order delivered before this column existed. Older delivered rows are the owner's tests.
@@ -44,6 +43,5 @@ create index if not exists product_reviews_shown on public.product_reviews (prod
 alter table public.product_reviews enable row level security;
 revoke all on public.product_reviews from anon, authenticated;
 grant select (id, product_id, site, rating, comment, reviewer_name, status, created_at) on public.product_reviews to anon, authenticated;
-drop policy if exists "published reviews are public" on public.product_reviews;
 create policy "published reviews are public" on public.product_reviews for select to anon, authenticated using (status = 'published');
 grant select, insert, update, delete on public.product_reviews to service_role;

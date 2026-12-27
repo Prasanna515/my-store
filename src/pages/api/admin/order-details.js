@@ -22,7 +22,7 @@ export async function GET({ url, cookies }) {
 
     const { data: items, error: itemsErr } = await supabase
       .from('order_items')
-      .select('sku, name, quantity, unit_price, gst_rate, hsn_code, partner_product_id')
+      .select('sku, name, quantity, unit_price, list_price, gst_rate, hsn_code, partner_product_id')
       .eq('order_id', order_id);
     if (itemsErr) throw itemsErr;
 

@@ -64,11 +64,8 @@ try {
   <script>
     import { getCart, clearCart, setQty, removeFromCart, refreshPrices } from '../lib/cart-client.js';
     import { shippingFor, PARTNER_SHIPPING } from '../lib/shipping.js';
+    import { BULK, priceCart, priceLine, rupees } from '../lib/bulk.js';
     import { getBrowserSupabase } from '../lib/supabase-browser.js';
-
-    function rupees(n) {
-      return '₹' + Number(n).toLocaleString('en-IN');
-    }
 
     const form = document.getElementById('checkout-form');
     const flatShipping = Number(form.dataset.flatShipping) || 0;
@@ -114,11 +111,13 @@ try {
           const maxAttr = typeof max === 'number' ? max : '';
           const lowStockNote =
             typeof max === 'number' && max <= 5 ? `<div style="color:#b91c1c;font-size:12px">Only ${max} left in stock</div>` : '';
+          const line = priceLine(c);
+          const bulkNote = line.bulk ? `<div style="color:#15803d;font-size:12px">Bulk price ${rupees(line.unit)} each (${BULK.percentOff}% off)</div>` : '';
           return `
         <div style="display:flex;gap:10px;align-items:center;background:#fff;padding:10px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px">
-          <div style="flex:1;font-size:14px">${c.name}<br><span style="color:var(--muted);font-size:12px">${c.sku || ''}</span>${lowStockNote}</div>
+          <div style="flex:1;font-size:14px">${c.name}<br><span style="color:var(--muted);font-size:12px">${c.sku || ''}</span>${bulkNote}${lowStockNote}</div>
           <input type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="${maxAttr}" value="${c.qty}" data-id="${c.product_id}" data-max="${maxAttr}" class="checkout-qty" style="width:56px;padding:6px;border:1px solid var(--line);border-radius:6px" />
-          <div style="width:90px;text-align:right;font-size:14px">${rupees(c.qty * c.price)}</div>
+          <div style="width:90px;text-align:right;font-size:14px">${line.bulk ? `<s style="color:var(--muted);font-size:12px">${rupees(line.list)}</s><br>` : ''}${rupees(line.amount)}</div>
           <button type="button" data-remove="${c.product_id}" style="background:#fee2e2;color:#b91c1c;border:0;border-radius:6px;padding:6px 10px;cursor:pointer">Remove</button>
         </div>`;
         })
@@ -170,16 +169,20 @@ try {
     const couponInput = document.getElementById('coupon-input');
     const couponMsg = document.getElementById('coupon-msg');
     const couponBtn = document.getElementById('coupon-apply');
-    const cartSubtotal = () => cart.reduce((s, c) => s + c.qty * Number(c.price), 0);
     // Coupons are for our own items; partner items are sold at the partner's price.
-    const couponSubtotal = () => cart.filter((c) => !c.partner).reduce((s, c) => s + c.qty * Number(c.price), 0);
+    // Items at their bulk price get no coupon on top.
+    const couponSubtotal = () => priceCart(cart).couponSubtotal;
 
     function showCouponApplied() {
+      const none = couponSubtotal() === 0;
       couponInput.value = coupon.code;
       couponInput.readOnly = true;
       couponBtn.textContent = 'Remove';
-      couponMsg.style.color = '#15803d';
-      couponMsg.textContent = `🎉 ${coupon.code} applied: ${coupon.percent_off}% off your items`;
+      const { bulkSaving } = priceCart(cart);
+      couponMsg.style.color = none ? '#b45309' : '#15803d';
+      couponMsg.textContent = none
+        ? `${coupon.code} is not used: your items already have the bulk price, and only one discount applies.`
+        : `🎉 ${coupon.code} applied: ${coupon.percent_off}% off ${bulkSaving ? 'items without the bulk price' : 'your items'}`;
     }
     function clearCoupon(message = '') {
       coupon = null;
@@ -198,13 +201,12 @@ try {
         const res = await fetch('/api/coupon', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code, subtotal: couponSubtotal(), partner_only: couponSubtotal() === 0 }),
+          body: JSON.stringify({ code, subtotal: couponSubtotal(), partner_only: cart.every((c) => c.partner) }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Invalid coupon code.');
         coupon = { code: data.code, percent_off: data.percent_off };
         try { localStorage.setItem('r9_coupon', data.code); } catch {}
-        showCouponApplied();
         updateSummary();
       } catch (err) {
         if (quiet) clearCoupon('');
@@ -222,10 +224,11 @@ try {
     });
 
     function updateSummary() {
-      const subtotal = cartSubtotal();
+      const { lines, subtotal, bulkSaving } = priceCart(cart);
+      if (coupon) showCouponApplied();
       const discount = coupon ? Math.floor((couponSubtotal() * coupon.percent_off) / 100) : 0;
       const method = document.querySelector('input[name=payment_method]:checked')?.value || 'online';
-      const ship = shippingFor(cart.map((c) => ({ amount: c.qty * Number(c.price), partner: c.partner })), { flat: flatShipping, freeAbove: freeShippingAbove });
+      const ship = shippingFor(lines.map((l) => ({ amount: l.list, partner: l.partner })), { flat: flatShipping, freeAbove: freeShippingAbove });
       const shipping = ship.total;
       const money = (n) => (n === 0 ? '<b style="color:#15803d">FREE</b>' : rupees(n));
       const more = (part, freeAbove) =>
@@ -233,9 +236,10 @@ try {
           ? `<br><small style="color:#0b5ed7">Add ${rupees(Math.ceil(freeAbove - part.subtotal))} more ${ship.partner.has ? 'of these items ' : ''}for free shipping</small>`
           : '';
       const fee = method === 'cod' ? codFee : 0;
-      const total = subtotal - discount + shipping + fee;
+      const total = Math.round((subtotal - discount + shipping + fee) * 100) / 100;
       document.getElementById('summary').innerHTML =
         `Subtotal: ${rupees(subtotal)}` +
+        (bulkSaving ? `<br><small style="color:#15803d">Bulk price: you save ${rupees(bulkSaving)} (already taken off)</small>` : '') +
         (discount ? `<br><span style="color:#15803d">Coupon ${coupon.code} (${coupon.percent_off}% off): −${rupees(discount)}</span>` : '') +
         (ship.own.has ? `<br>${ship.partner.has ? 'Shipping, our items' : 'Shipping'}: ${money(ship.own.charge)}${more(ship.own, freeShippingAbove)}` : '') +
         (ship.partner.has ? `<br>Shipping, partner warehouse items: ${money(ship.partner.charge)}${more(ship.partner, PARTNER_SHIPPING.freeAbove)}` : '') +
