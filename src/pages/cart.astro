@@ -1,13 +1,90 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { getSupabase } from '../lib/supabase.js';
+
+let shipping = null;
+try {
+  const { data } = await getSupabase().from('settings').select('flat_shipping,free_shipping_above').eq('id', 1).maybeSingle();
+  shipping = data;
+} catch {
+  // the cart works without the free-shipping hint
+}
 ---
 <Layout title="Your Cart | ROBO9">
   <h1>Your Cart</h1>
-  <div id="cart-root">Loading…</div>
+  <div
+    id="cart-root"
+    data-flat={shipping?.flat_shipping ?? ''}
+    data-free-above={shipping?.free_shipping_above ?? ''}
+  >Loading…</div>
   <script>
-    import { getCart, setQty, removeFromCart, refreshPrices } from '../lib/cart-client.js';
+    import { addToCart, getCart, setQty, removeFromCart, refreshPrices } from '../lib/cart-client.js';
     import { BULK, priceCart, priceLine, rupees } from '../lib/bulk.js';
+    import { freeShippingStatus } from '../lib/free-shipping.js';
+    import { PARTNER_SHIPPING, shippingFor } from '../lib/shipping.js';
     import { getBrowserSupabase } from '../lib/supabase-browser.js';
+
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+    const { flat, freeAbove } = document.getElementById('cart-root').dataset;
+    const rule = { flat: Number(flat) || 0, freeAbove: freeAbove === '' ? null : Number(freeAbove) };
+
+    // what: which items count, when that needs saying.
+    function hintHtml(status, what, withAddons) {
+      if (!status) return '';
+      const text = status.gap
+        ? `Add <b>${rupees(status.gap)}</b> more ${what ? `of ${what} ` : ''}for <b>free shipping</b> <span class="ship-note">(now ${rupees(status.flat)})</span>`
+        : `✓ <b>Free shipping</b>${what ? ` on ${what}` : ' on this order'}`;
+      return `<div class="ship-hint${status.gap ? '' : ' done'}">
+        <div>${text}</div>
+        <div class="ship-bar"><span style="width:${status.percent}%"></span></div>
+        ${withAddons && status.gap ? '<div id="ship-addons"></div>' : ''}
+      </div>`;
+    }
+
+    function shippingHint(lines) {
+      // Our own and partner items are two parcels, each with its own limit (see lib/shipping.js).
+      const parts = shippingFor(lines.map((l) => ({ amount: l.list, partner: l.partner })), rule);
+      const own = parts.own.has ? freeShippingStatus(parts.own.subtotal, rule) : null;
+      const partner = parts.partner.has ? freeShippingStatus(parts.partner.subtotal, PARTNER_SHIPPING) : null;
+      const both = parts.own.has && parts.partner.has;
+      return {
+        gap: own?.gap || 0,
+        html: hintHtml(own, both ? 'our own items' : '', true) + hintHtml(partner, both ? 'partner warehouse items' : 'these partner warehouse items', false),
+      };
+    }
+
+    let addonsCall = 0;
+    async function showAddons(gap, cart) {
+      const box = document.getElementById('ship-addons');
+      if (!box) return;
+      const call = ++addonsCall;
+      let products = [];
+      try {
+        const res = await fetch(`/api/cart-addons?gap=${gap}&ids=${cart.map((c) => c.product_id).join(',')}`);
+        if (res.ok) products = (await res.json()).products || [];
+      } catch {
+        // no suggestions this time; the hint itself still shows
+      }
+      if (call !== addonsCall || !box.isConnected) return;
+      box.innerHTML = products.length
+        ? `<div class="ship-title">Small parts you can add</div><div class="ship-row">${products
+            .map(
+              (p, i) => `<div class="ship-item">
+                <a href="/product/${esc(p.slug)}"><img src="${esc(p.image_url)}" alt="" loading="lazy" /><span>${esc(p.name)}</span></a>
+                <button type="button" data-addon="${i}" aria-label="Add ${esc(p.name)} to cart">+ Add ${rupees(p.price)}</button>
+              </div>`
+            )
+            .join('')}</div>`
+        : '';
+      box.querySelectorAll('[data-addon]').forEach((btn) =>
+        btn.addEventListener('click', () => {
+          const { slug, ...item } = products[btn.dataset.addon];
+          box.querySelectorAll('button').forEach((b) => (b.disabled = true));
+          addToCart(item, 1);
+          render();
+        })
+      );
+    }
 
     async function render() {
       let cart = getCart();
@@ -47,7 +124,8 @@ import Layout from '../layouts/Layout.astro';
         cart.forEach((c) => setQty(c.product_id, c.qty));
       }
 
-      const { subtotal, bulkSaving } = priceCart(cart);
+      const { lines, subtotal, bulkSaving } = priceCart(cart);
+      const hint = shippingHint(lines);
       const rows = cart
         .map((c) => {
           const line = priceLine(c);
@@ -70,9 +148,12 @@ import Layout from '../layouts/Layout.astro';
         .join('');
       root.innerHTML =
         rows +
+        hint.html +
         `<div style="text-align:right;font-size:18px;font-weight:700;margin-top:12px">Subtotal: ${rupees(subtotal)}</div>
          ${bulkSaving ? `<div style="text-align:right;color:#15803d;font-size:14px">You save ${rupees(bulkSaving)} with the bulk price</div>` : ''}
          <div style="text-align:right;margin-top:12px"><a class="btn" href="/checkout" style="display:inline-block">Proceed to Checkout</a></div>`;
+
+      if (hint.gap) showAddons(hint.gap, cart);
 
       root.querySelectorAll('.qty-input').forEach((inp) => {
         const clampValue = () => {
@@ -104,4 +185,21 @@ import Layout from '../layouts/Layout.astro';
     }
     render();
   </script>
+  <style is:global>
+    .ship-hint { background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:12px; margin:12px 0; font-size:15px; }
+    .ship-hint.done { background:#f0fdf4; border-color:#bbf7d0; color:#15803d; }
+    .ship-note { color:var(--muted); font-size:13px; white-space:nowrap; }
+    .ship-bar { height:6px; background:#dbe4f0; border-radius:3px; margin-top:8px; overflow:hidden; }
+    .ship-bar span { display:block; height:100%; background:var(--brand); border-radius:3px; }
+    .ship-hint.done .ship-bar span { background:#15803d; }
+    .ship-title { font-size:13px; font-weight:600; margin:12px 0 8px; }
+    .ship-row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+    .ship-item { background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px; display:flex; flex-direction:column; justify-content:space-between; gap:8px; }
+    .ship-item a { color:var(--ink); text-decoration:none; font-size:13px; line-height:1.3; }
+    .ship-item img { display:block; width:100%; height:90px; object-fit:contain; margin-bottom:6px; }
+    .ship-item span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .ship-item button { background:var(--brand); color:#fff; border:0; border-radius:6px; padding:10px 6px; font-size:13px; font-weight:600; cursor:pointer; }
+    .ship-item button:disabled { opacity:.6; }
+    @media (max-width:600px) { .ship-row { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  </style>
 </Layout>
